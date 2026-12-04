@@ -42,12 +42,13 @@ export function StudentPanel({ summary, reads, covers, range, rangeLabel, onClos
     <SidePanel open wide onClose={onClose} title={s.name} description={s.class_name ?? undefined}
       footer={<Button onClick={exportCsv} disabled={!list.length}><Download />책 목록 CSV</Button>}>
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4">
-        <Stat label="기간 완료" value={summary.done} sub={range ? rangeLabel : "전체 기간"} />
+        <Stat label="기간 완료" value={summary.done} sub={`주당 ${summary.perWeek.toFixed(1)}권`} />
         <Stat label="전체 완료" value={summary.doneAll} sub={`중복 제외 ${uniqueAll}권`} />
-        <Stat label="기간 읽은 시간" value={fmtMinutes(summary.minutes)} />
+        <Stat label="마지막으로 읽은 날" value={summary.lastActive ? mdLabel(summary.lastActive) : "-"}
+          sub={summary.idleDays === null ? undefined : summary.idleDays === 0 ? "오늘" : `${summary.idleDays}일 전`} />
         <div className="flex flex-col gap-1 bg-surface-100 px-4 py-3">
-          <span className="text-xs text-foreground-lighter">주 레벨</span>
-          <span className="pt-1"><LevelBadge level={summary.mainLevel} /></span>
+          <span className="text-xs text-foreground-lighter">주 레벨, 최고 레벨</span>
+          <span className="flex gap-1.5 pt-1"><LevelBadge level={summary.mainLevel} /><LevelBadge level={summary.maxLevel} /></span>
         </div>
       </div>
 

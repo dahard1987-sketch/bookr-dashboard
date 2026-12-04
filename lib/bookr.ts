@@ -107,7 +107,12 @@ export type Summary = {
   maxLevel: number | null; // 전체 기간 완료한 책 중 가장 높은 레벨
   atLeast: number;       // 기간 내 완료 중 기준 레벨 이상
   last: string | null;   // 마지막 완료 날짜
+  lastActive: string | null; // 마지막으로 책을 연 날짜 (완료 여부 상관없이)
+  idleDays: number | null;   // 마지막으로 읽은 날부터 오늘까지 며칠
+  perWeek: number;       // 기간 내 주당 평균 완료 권수
 };
+
+const daysBetween = (a: string, b: string) => Math.round((+parseYmd(b) - +parseYmd(a)) / 864e5);
 
 export function summarize(students: BStudent[], reads: BRead[], range: [string, string] | null, threshold: number): Summary[] {
   const by = new Map<number, BRead[]>();
@@ -116,9 +121,12 @@ export function summarize(students: BStudent[], reads: BRead[], range: [string, 
     const rs = by.get(s.bookr_id) ?? [];
     const levels = Array(10).fill(0);
     let done = 0, doneAll = 0, minutes = 0, atLeast = 0, last: string | null = null, maxLevel: number | null = null;
+    let lastActive: string | null = null, firstActive: string | null = null;
     const titles = new Set<string>();
     for (const r of rs) {
       const date = readDate(r);
+      if (date && (!lastActive || date > lastActive)) lastActive = date;
+      if (date && (!firstActive || date < firstActive)) firstActive = date;
       if (isDone(r)) {
         doneAll++;
         if (!last || date! > last) last = date;
@@ -135,7 +143,11 @@ export function summarize(students: BStudent[], reads: BRead[], range: [string, 
     }
     let mainLevel: number | null = null;
     for (let i = 1; i <= 9; i++) if (levels[i] > 0 && (mainLevel === null || levels[i] >= levels[mainLevel])) mainLevel = i;
-    return { student: s, done, doneAll, unique: titles.size, minutes, levels, mainLevel, maxLevel, atLeast, last };
+    const today = todayKst();
+    const span = range ? daysBetween(range[0], range[1] > today ? today : range[1]) + 1 : firstActive ? daysBetween(firstActive, today) + 1 : 0;
+    const perWeek = span > 0 ? (done / span) * 7 : 0;
+    const idleDays = lastActive ? Math.max(0, daysBetween(lastActive, today)) : null;
+    return { student: s, done, doneAll, unique: titles.size, minutes, levels, mainLevel, maxLevel, atLeast, last, lastActive, idleDays, perWeek };
   });
 }
 
