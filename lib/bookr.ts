@@ -63,26 +63,70 @@ const DAY = ["일", "월", "화", "수", "목", "금", "토"];
 export const mdLabel = (s: string) => { const d = parseYmd(s); return `${d.getMonth() + 1}/${d.getDate()}(${DAY[d.getDay()]})`; };
 export const shortDate = (s: string) => { const d = parseYmd(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
 
-export type Period = "7d" | "30d" | "month" | "lastmonth" | "all" | "custom";
+export type Period = "7d" | "30d" | "month" | "term" | "all" | "custom";
 export const PERIODS: { value: Period; label: string }[] = [
   { value: "7d", label: "최근 7일" },
   { value: "30d", label: "최근 30일" },
-  { value: "month", label: "이번 달" },
-  { value: "lastmonth", label: "지난달" },
+  { value: "month", label: "월별" },
+  { value: "term", label: "학기별" },
   { value: "all", label: "전체" },
   { value: "custom", label: "직접 지정" },
 ];
 
+/* ───────── 학기: 겨울 12-2월, 봄 3-5월, 여름 6-8월, 가을 9-11월 ───────── */
+export type Season = "winter" | "spring" | "summer" | "fall";
+const SEASON_LABEL: Record<Season, string> = { winter: "겨울", spring: "봄", summer: "여름", fall: "가을" };
+const SEASON_START: Record<Season, number> = { winter: 12, spring: 3, summer: 6, fall: 9 };
+
+/** 날짜 → 학기 키 "2026-fall", 겨울은 시작 연도 기준 ("2026-winter" = 2026년 12월-2027년 2월) */
+export function termOf(date: string): string {
+  const y = +date.slice(0, 4), m = +date.slice(5, 7);
+  if (m === 12) return `${y}-winter`;
+  if (m <= 2) return `${y - 1}-winter`;
+  return `${y}-${m <= 5 ? "spring" : m <= 8 ? "summer" : "fall"}`;
+}
+export function termRange(key: string): [string, string] {
+  const [ys, season] = key.split("-") as [string, Season];
+  const y = +ys, sm = SEASON_START[season];
+  const start = ymd(new Date(y, sm - 1, 1));
+  const end = ymd(new Date(y, sm + 2, 0)); // 시작 월 + 2개월의 말일
+  return [start, end];
+}
+export function termLabel(key: string) {
+  const [ys, season] = key.split("-") as [string, Season];
+  const y = +ys;
+  return season === "winter" ? `${y}-${String(y + 1).slice(2)} 겨울학기` : `${y} ${SEASON_LABEL[season]}학기`;
+}
+/** 첫 날짜부터 오늘까지의 학기 목록 (최근 학기 먼저) */
+export function listTerms(first: string): string[] {
+  const out: string[] = [];
+  let d = termRange(termOf(todayKst()))[0];
+  while (d >= termRange(termOf(first))[0]) { out.push(termOf(d)); d = addMonths(d, -3); }
+  return out;
+}
+/** 첫 날짜부터 이번 달까지 월 목록 "YYYY-MM" (최근 먼저) */
+export function listMonths(first: string): string[] {
+  const out: string[] = [];
+  let d = todayKst().slice(0, 7) + "-01";
+  while (d.slice(0, 7) >= first.slice(0, 7)) { out.push(d.slice(0, 7)); d = addMonths(d, -1); }
+  return out;
+}
+export const monthLabel = (m: string) => `${m.slice(0, 4)}년 ${+m.slice(5, 7)}월`;
+function addMonths(s: string, n: number) { const d = parseYmd(s); return ymd(new Date(d.getFullYear(), d.getMonth() + n, 1)); }
+
 /** 기간 → [시작, 끝] (둘 다 포함, YYYY-MM-DD). 전체면 null */
-export function periodRange(p: Period, from: string, to: string): [string, string] | null {
+export function periodRange(p: Period, opt: { from: string; to: string; month: string; term: string }): [string, string] | null {
   const t = todayKst();
-  const d = parseYmd(t);
   switch (p) {
     case "7d": return [addDays(t, -6), t];
     case "30d": return [addDays(t, -29), t];
-    case "month": return [ymd(new Date(d.getFullYear(), d.getMonth(), 1)), t];
-    case "lastmonth": return [ymd(new Date(d.getFullYear(), d.getMonth() - 1, 1)), ymd(new Date(d.getFullYear(), d.getMonth(), 0))];
-    case "custom": return from && to ? (from <= to ? [from, to] : [to, from]) : null;
+    case "month": {
+      const m = opt.month || t.slice(0, 7);
+      const d = parseYmd(m + "-01");
+      return [m + "-01", ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
+    }
+    case "term": return termRange(opt.term || termOf(t));
+    case "custom": return opt.from && opt.to ? (opt.from <= opt.to ? [opt.from, opt.to] : [opt.to, opt.from]) : null;
     default: return null;
   }
 }
@@ -110,6 +154,7 @@ export type Summary = {
   lastActive: string | null; // 마지막으로 책을 연 날짜 (완료 여부 상관없이)
   idleDays: number | null;   // 마지막으로 읽은 날부터 오늘까지 며칠
   perWeek: number;       // 기간 내 주당 평균 완료 권수
+  perMonth: number;      // 기간 내 월평균 완료 권수 (진행 중인 기간은 오늘까지 기준)
 };
 
 const daysBetween = (a: string, b: string) => Math.round((+parseYmd(b) - +parseYmd(a)) / 864e5);
@@ -146,8 +191,9 @@ export function summarize(students: BStudent[], reads: BRead[], range: [string, 
     const today = todayKst();
     const span = range ? daysBetween(range[0], range[1] > today ? today : range[1]) + 1 : firstActive ? daysBetween(firstActive, today) + 1 : 0;
     const perWeek = span > 0 ? (done / span) * 7 : 0;
+    const perMonth = span > 0 ? (done / Math.max(span, 30.44)) * 30.44 : 0;
     const idleDays = lastActive ? Math.max(0, daysBetween(lastActive, today)) : null;
-    return { student: s, done, doneAll, unique: titles.size, minutes, levels, mainLevel, maxLevel, atLeast, last, lastActive, idleDays, perWeek };
+    return { student: s, done, doneAll, unique: titles.size, minutes, levels, mainLevel, maxLevel, atLeast, last, lastActive, idleDays, perWeek, perMonth };
   });
 }
 
@@ -158,6 +204,24 @@ export function dailyCounts(reads: BRead[], range: [string, string]): { date: st
   const out: { date: string; n: number }[] = [];
   for (let d = range[0]; d <= range[1]; d = addDays(d, 1)) out.push({ date: d, n: m.get(d) ?? 0 });
   return out;
+}
+
+/** 학기별 완료 수와 월평균, 주 레벨 (최근 학기 먼저) */
+export function termCounts(reads: BRead[]) {
+  const m = new Map<string, { n: number; levels: number[] }>();
+  for (const r of reads) if (isDone(r)) {
+    const k = termOf(readDate(r)!);
+    const e = m.get(k) ?? m.set(k, { n: 0, levels: Array(10).fill(0) }).get(k)!;
+    e.n++; e.levels[r.level ?? 0]++;
+  }
+  const today = todayKst();
+  return [...m.entries()].sort(([a], [b]) => termRange(b)[0].localeCompare(termRange(a)[0])).map(([key, e]) => {
+    const [s0, s1] = termRange(key);
+    const days = Math.round((+parseYmd(s1 < today ? s1 : today) - +parseYmd(s0)) / 864e5) + 1;
+    let main: number | null = null;
+    for (let i = 1; i <= 9; i++) if (e.levels[i] > 0 && (main === null || e.levels[i] >= e.levels[main])) main = i;
+    return { key, label: termLabel(key), n: e.n, perMonth: (e.n / Math.max(days, 30.44)) * 30.44, main, levels: e.levels, current: s1 >= today };
+  });
 }
 
 /** 월별 완료 수 (YYYY-MM) */

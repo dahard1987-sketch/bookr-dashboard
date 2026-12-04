@@ -1,19 +1,21 @@
 "use client";
 import clsx from "clsx";
-import { ArrowDown, ArrowUp, Download, RefreshCw, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Button, Card, CardHeader, Chip, EmptyState, Input, PageContainer, Select, Table, Tabs } from "@/components/ui";
 import { LevelBadge, LevelBar, LevelLegend } from "@/components/levels";
 import { BarChart } from "@/components/BarChart";
 import { StudentPanel } from "./StudentPanel";
+import { UpdateButton } from "./UpdateButton";
 import {
   BData, BRead, Period, PERIODS, Summary, addDays, dailyCounts, downloadCsv, fmtMinutes, inRange, kstDateTime,
-  mdLabel, monthlyCounts, parseYmd, periodRange, readDate, shortDate, summarize, todayKst, ymd,
+  listMonths, listTerms, mdLabel, monthLabel, monthlyCounts, parseYmd, periodRange, readDate, shortDate, summarize,
+  termLabel, termOf, todayKst, ymd,
 } from "@/lib/bookr";
 
 const NO_CLASS = "(반 없음)";
-type SortKey = "name" | "class" | "done" | "perWeek" | "atLeast" | "doneAll" | "level" | "maxLevel" | "minutes" | "idle";
+type SortKey = "name" | "class" | "done" | "perWeek" | "perMonth" | "atLeast" | "doneAll" | "level" | "maxLevel" | "minutes" | "idle";
 type View = "students" | "campus";
 
 /** 조회 조건은 이 브라우저에만 기억 */
@@ -27,24 +29,36 @@ function useStored<T>(key: string, init: T) {
 }
 
 export default function ReadingPage() {
-  return <Shell page="독서 기록">{(d, reload) => <Reading data={d} reload={reload} />}</Shell>;
+  return <Shell page="독서 기록">{(d, reload, pw) => <Reading data={d} reload={reload} pw={pw} />}</Shell>;
 }
 
-function Reading({ data, reload }: { data: BData; reload: () => Promise<void> }) {
-  const [loading, setLoading] = useState(false);
+function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void>; pw: string }) {
+  const [month, setMonth] = useStored("bookr.month", "");
+  const [term, setTerm] = useStored("bookr.term", "");
   const [view, setView] = useStored<View>("bookr.view", "students");
   const [threshold, setThreshold] = useStored("bookr.threshold", 3);
   const [klass, setKlass] = useStored("bookr.class", "");
-  const [period, setPeriod] = useStored<Period>("bookr.period", "30d");
+  const [storedPeriod, setPeriod] = useStored<Period>("bookr.period", "30d");
+  const period: Period = PERIODS.some((p) => p.value === storedPeriod) ? storedPeriod : "30d";
   const [from, setFrom] = useStored("bookr.from", "");
   const [to, setTo] = useStored("bookr.to", "");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "done", desc: true });
   const [open, setOpen] = useState<Summary | null>(null);
 
-  const load = async () => { setLoading(true); await reload().catch(() => {}); setLoading(false); };
+  const first = useMemo(() => {
+    let f = todayKst();
+    for (const r of data.reads) { const d = readDate(r); if (d && d < f) f = d; }
+    return f;
+  }, [data]);
+  const months = useMemo(() => listMonths(first), [first]);
+  const terms = useMemo(() => listTerms(first), [first]);
+  const curMonth = months.includes(month) ? month : months[0];
+  const curTerm = terms.includes(term) ? term : terms[0];
 
-  const range = periodRange(period, from, to);
+  const range = periodRange(period, { from, to, month: curMonth, term: curTerm });
+  // 월평균은 한 달보다 긴 기간에서만 의미가 있음
+  const showMonthly = period !== "7d" && period !== "month";
   const rk = `${range?.[0]}|${range?.[1]}|${threshold}`;
   const classes = useMemo(() => {
     const s = new Set(data.students.map((x) => x.class_name ?? NO_CLASS));
@@ -77,13 +91,14 @@ function Reading({ data, reload }: { data: BData; reload: () => Promise<void> })
     });
   }, [rows, q, sort]);
 
-  const rangeLabel = range ? `${range[0]} - ${range[1]}` : "전체 기간";
+  const rangeLabel = period === "month" ? monthLabel(curMonth) : period === "term" ? termLabel(curTerm)
+    : range ? `${range[0]} - ${range[1]}` : "전체 기간";
 
   const exportCsv = () =>
     downloadCsv(`독서기록_${klass || "전체"}_${range ? range.join("_") : "전체"}.csv`,
-      ["학생", "반", "기간 완료", "주당 평균", `L${threshold} 이상`, "주 레벨", "최고 레벨", "며칠째 안 읽음", "읽은 시간(분)", "전체 완료", "중복 제외",
+      ["학생", "반", "기간 완료", "주당 평균", "월평균", `L${threshold} 이상`, "주 레벨", "최고 레벨", "며칠째 안 읽음", "읽은 시간(분)", "전체 완료", "중복 제외",
         ...Array.from({ length: 9 }, (_, i) => `L${i + 1}`), "레벨 미확인", "마지막으로 읽은 날"],
-      shown.map((r) => [r.student.name, r.student.class_name, r.done, +r.perWeek.toFixed(1), r.atLeast, r.mainLevel, r.maxLevel, r.idleDays,
+      shown.map((r) => [r.student.name, r.student.class_name, r.done, +r.perWeek.toFixed(1), +r.perMonth.toFixed(1), r.atLeast, r.mainLevel, r.maxLevel, r.idleDays,
         r.minutes, r.doneAll, r.unique, ...r.levels.slice(1), r.levels[0], r.lastActive]));
 
   const th = (key: SortKey, label: string, right?: boolean, cls?: string) => (
@@ -116,7 +131,7 @@ function Reading({ data, reload }: { data: BData; reload: () => Promise<void> })
             )}
             <div className="ml-auto flex items-center gap-2">
               {data.lastRun && <span className="tabular hidden text-xs text-foreground-lighter sm:inline">수집 {kstDateTime(data.lastRun)}</span>}
-              <Button onClick={load} loading={loading} aria-label="새로고침"><RefreshCw /></Button>
+              <UpdateButton pw={pw} lastRun={data.lastRun} onDone={reload} />
               {view === "students" && <Button onClick={exportCsv} disabled={!shown.length}><Download />CSV</Button>}
             </div>
           </div>
@@ -127,6 +142,16 @@ function Reading({ data, reload }: { data: BData; reload: () => Promise<void> })
                 {p.label}
               </Chip>
             ))}
+            {period === "month" && (
+              <Select value={curMonth} onChange={(e) => setMonth(e.target.value)} className="h-[26px] w-auto py-0 text-xs" aria-label="월">
+                {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+              </Select>
+            )}
+            {period === "term" && (
+              <Select value={curTerm} onChange={(e) => setTerm(e.target.value)} className="h-[26px] w-auto py-0 text-xs" aria-label="학기">
+                {terms.map((t) => <option key={t} value={t}>{termLabel(t)}{t === termOf(todayKst()) ? " (진행 중)" : ""}</option>)}
+              </Select>
+            )}
             {period === "custom" && (
               <span className="flex items-center gap-1.5">
                 <Input type="date" value={from} max={ymd(new Date())} onChange={(e) => setFrom(e.target.value)} className="h-[26px] w-[140px] text-xs" aria-label="시작일" />
@@ -152,6 +177,7 @@ function Reading({ data, reload }: { data: BData; reload: () => Promise<void> })
                   {!klass && th("class", "반", false, "hidden lg:table-cell")}
                   {th("done", "기간 완료", true)}
                   {th("perWeek", "주당", true)}
+                  {showMonthly && th("perMonth", "월평균", true)}
                   {th("atLeast", `L${threshold} 이상`, true)}
                   {th("level", "주 레벨")}
                   {th("maxLevel", "최고 레벨")}
@@ -168,6 +194,7 @@ function Reading({ data, reload }: { data: BData; reload: () => Promise<void> })
                     {!klass && <td className="hidden whitespace-nowrap text-foreground-light lg:table-cell">{r.student.class_name ?? "-"}</td>}
                     <td className="tabular text-right text-foreground">{r.done}</td>
                     <td className="tabular text-right text-foreground-light">{r.perWeek ? r.perWeek.toFixed(1) : "0"}</td>
+                    {showMonthly && <td className="tabular text-right text-foreground-light">{r.perMonth ? r.perMonth.toFixed(1) : "0"}</td>}
                     <td className="tabular text-right text-foreground">{r.atLeast || <span className="text-foreground-muted">0</span>}</td>
                     <td><LevelBadge level={r.mainLevel} /></td>
                     <td><LevelBadge level={r.maxLevel} /></td>
@@ -180,13 +207,13 @@ function Reading({ data, reload }: { data: BData; reload: () => Promise<void> })
                   </tr>
                 ))}
                 {!shown.length && (
-                  <tr><td colSpan={11} className="py-10 text-center text-foreground-lighter">조건에 맞는 학생이 없습니다</td></tr>
+                  <tr><td colSpan={12} className="py-10 text-center text-foreground-lighter">조건에 맞는 학생이 없습니다</td></tr>
                 )}
               </tbody>
             </Table>
           </Card>
         ) : (
-          <Campus rows={rows} allRows={allRows} reads={reads} range={range} rangeLabel={rangeLabel} period={period}
+          <Campus rows={rows} allRows={allRows} reads={reads} range={range} rangeLabel={rangeLabel} period={period} showMonthly={showMonthly}
             threshold={threshold} onClass={(c) => { setKlass(c); setView("students"); }} />
         )}
       </PageContainer>
@@ -207,10 +234,11 @@ function Idle({ days }: { days: number | null }) {
 
 /* ───────── 캠퍼스 탭: 합계, 날짜별 그래프, 반별 비교 ───────── */
 
-function Campus({ rows, allRows, reads, range, rangeLabel, period, threshold, onClass }: {
+function Campus({ rows, allRows, reads, range, rangeLabel, period, showMonthly, threshold, onClass }: {
   rows: Summary[]; allRows: Summary[]; reads: BRead[]; range: [string, string] | null; rangeLabel: string;
-  period: Period; threshold: number; onClass: (c: string) => void;
+  period: Period; showMonthly: boolean; threshold: number; onClass: (c: string) => void;
 }) {
+  const perMonth = rows.length ? rows.reduce((a, r) => a + r.perMonth, 0) / rows.length : 0;
   const total = rows.reduce((a, r) => a + r.done, 0);
   const readers = rows.filter((r) => r.done > 0).length;
   const minutes = rows.reduce((a, r) => a + r.minutes, 0);
@@ -252,7 +280,8 @@ function Campus({ rows, allRows, reads, range, rangeLabel, period, threshold, on
     <>
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border lg:grid-cols-4">
         <Kpi label="완료 권수" value={total.toLocaleString()} sub={prevDone !== null ? <Delta now={total} prev={prevDone} /> : rangeLabel} />
-        <Kpi label="읽은 학생" value={`${readers}`} unit={`/ ${rows.length}명`} sub={rows.length ? `${Math.round((readers / rows.length) * 100)}%` : ""} />
+        <Kpi label="읽은 학생" value={`${readers}`} unit={`/ ${rows.length}명`}
+          sub={rows.length ? `${Math.round((readers / rows.length) * 100)}%${showMonthly ? `, 1인 월평균 ${perMonth.toFixed(1)}권` : ""}` : ""} />
         <Kpi label={`L${threshold} 이상 완료`} value={atLeastTotal.toLocaleString()} unit="권"
           sub={total ? `전체의 ${Math.round((atLeastTotal / total) * 100)}%, 1인 평균 ${(total / Math.max(1, rows.length)).toFixed(1)}권` : ""} />
         <Kpi label="읽은 시간" value={fmtMinutes(minutes)} sub={readers ? `1인 ${fmtMinutes(Math.round(minutes / readers))}` : ""} />

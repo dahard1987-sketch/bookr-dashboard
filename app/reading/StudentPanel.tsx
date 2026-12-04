@@ -3,10 +3,10 @@ import clsx from "clsx";
 import { Download, LayoutGrid, List } from "lucide-react";
 import { useMemo, useState } from "react";
 import { BarChart } from "@/components/BarChart";
-import { LevelBadge, LevelLegend } from "@/components/levels";
+import { LevelBadge, LevelBar, LevelLegend } from "@/components/levels";
 import { Badge, Button, SidePanel, Tabs } from "@/components/ui";
 import {
-  BRead, Summary, coverOf, downloadCsv, fmtMinutes, inRange, isDone, kstDateTime, mdLabel, monthlyCounts, readDate,
+  BRead, Summary, coverOf, downloadCsv, fmtMinutes, termCounts, inRange, isDone, kstDateTime, mdLabel, monthlyCounts, readDate,
 } from "@/lib/bookr";
 
 export function StudentPanel({ summary, reads, covers, range, rangeLabel, onClose }: {
@@ -22,6 +22,7 @@ export function StudentPanel({ summary, reads, covers, range, rangeLabel, onClos
     return lv;
   }, [reads]);
   const uniqueAll = useMemo(() => new Set(reads.filter(isDone).map((r) => r.title.toLowerCase())).size, [reads]);
+  const terms = useMemo(() => termCounts(reads), [reads]);
   const months = useMemo(
     () => monthlyCounts(reads).slice(-12).map((m) => ({ key: m.month, label: `${+m.month.slice(5)}월`, tip: `${m.month.slice(0, 4)}년 ${+m.month.slice(5)}월`, n: m.n })),
     [reads],
@@ -56,6 +57,38 @@ export function StudentPanel({ summary, reads, covers, range, rangeLabel, onClos
         <h3 className="mb-3 text-sm text-foreground">월별 완료</h3>
         <BarChart data={months} height={120} />
       </section>
+
+      {terms.length > 0 && (
+        <section className="mt-6">
+          <h3 className="mb-2 text-sm text-foreground">학기별</h3>
+          <div className="overflow-hidden rounded-lg border">
+            <table className="w-full text-sm">
+              <thead className="bg-surface-75 text-xs text-foreground-lighter">
+                <tr>
+                  <th className="px-3 py-2 text-left font-normal">학기</th>
+                  <th className="px-3 py-2 text-right font-normal">완료</th>
+                  <th className="px-3 py-2 text-right font-normal">월평균</th>
+                  <th className="px-3 py-2 text-left font-normal">주 레벨</th>
+                  <th className="hidden px-3 py-2 text-left font-normal sm:table-cell">레벨 분포</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {terms.map((t) => (
+                  <tr key={t.key}>
+                    <td className="whitespace-nowrap px-3 py-2 text-foreground">
+                      {t.label}{t.current && <span className="ml-1.5 text-xs text-foreground-lighter">진행 중</span>}
+                    </td>
+                    <td className="tabular px-3 py-2 text-right text-foreground">{t.n}</td>
+                    <td className="tabular px-3 py-2 text-right text-foreground-light">{t.perMonth.toFixed(1)}</td>
+                    <td className="px-3 py-2"><LevelBadge level={t.main} /></td>
+                    <td className="hidden w-[30%] px-3 py-2 sm:table-cell"><LevelBar levels={t.levels} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <section className="mt-4">
         <h3 className="mb-2 text-sm text-foreground">레벨 분포 (전체)</h3>

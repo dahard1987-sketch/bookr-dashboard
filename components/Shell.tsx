@@ -10,7 +10,7 @@ const DASHBOARD_URL = "https://dahard1987-sketch.github.io/academy-dashboard/";
 const KEY = "bookr.pw";
 
 /** 사이트 비밀번호 확인 후 데이터를 넘겨줌. 비밀번호는 이 기기에만 기억 */
-export function Shell({ page, children }: { page: string; children: (d: BData, reload: () => Promise<void>) => React.ReactNode }) {
+export function Shell({ page, children }: { page: string; children: (d: BData, reload: () => Promise<void>, pw: string) => React.ReactNode }) {
   const [pw, setPw] = useState<string | null>(null);
   const [data, setData] = useState<BData | null>(null);
   const [checking, setChecking] = useState(true);
@@ -94,7 +94,7 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
           </button>
         </div>
       </header>
-      <main className="min-w-0 flex-1 overflow-y-auto">{children(data, reload)}</main>
+      <main className="min-w-0 flex-1 overflow-y-auto">{children(data, reload, pw ?? "")}</main>
     </div>
   );
 }
