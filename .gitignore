@@ -1,0 +1,10 @@
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+.impeccable/review
+.impeccable/mocks
+.claude/*
+!.claude/settings.json
+.impeccable/
+out/
