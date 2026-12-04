@@ -1,7 +1,7 @@
 "use client";
 import clsx from "clsx";
 import { ArrowDown, ArrowUp, Download, Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Button, Card, CardHeader, Chip, EmptyState, Input, PageContainer, Select, Table, Tabs } from "@/components/ui";
 import { LevelBadge, LevelBar, LevelLegend } from "@/components/levels";
@@ -20,10 +20,11 @@ type View = "students" | "campus";
 
 /** 조회 조건은 이 브라우저에만 기억 */
 function useStored<T>(key: string, init: T) {
-  const [v, setV] = useState<T>(init);
-  useEffect(() => {
-    try { const s = localStorage.getItem(key); if (s) setV(JSON.parse(s)); } catch {}
-  }, [key]);
+  // 데이터를 받은 뒤에만 그려지는 화면이라 처음부터 바로 읽어도 됨
+  const [v, setV] = useState<T>(() => {
+    try { const s = localStorage.getItem(key); if (s) return JSON.parse(s) as T; } catch {}
+    return init;
+  });
   const set = (x: T) => { setV(x); try { localStorage.setItem(key, JSON.stringify(x)); } catch {} };
   return [v, set] as const;
 }
@@ -38,8 +39,8 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
   const [view, setView] = useStored<View>("bookr.view", "students");
   const [threshold, setThreshold] = useStored("bookr.threshold", 3);
   const [klass, setKlass] = useStored("bookr.class", "");
-  const [storedPeriod, setPeriod] = useStored<Period>("bookr.period", "30d");
-  const period: Period = PERIODS.some((p) => p.value === storedPeriod) ? storedPeriod : "30d";
+  const [storedPeriod, setPeriod] = useStored<Period>("bookr.period", "term");
+  const period: Period = PERIODS.some((p) => p.value === storedPeriod) ? storedPeriod : "term";
   const [from, setFrom] = useStored("bookr.from", "");
   const [to, setTo] = useStored("bookr.to", "");
   const [q, setQ] = useState("");
