@@ -8,7 +8,7 @@ type Status = { requested_at: string; status: "pending" | "running" | "done" | "
 
 const hm = (ts: string) => new Date(ts).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false });
 
-/** 학원 PC에 수집을 요청. PC가 2분마다 확인해서 처리하고, 끝나면 데이터를 다시 불러옴 */
+/** 수집 서버(GitHub)에 업데이트를 요청하고, 끝나면 데이터를 다시 불러옴 */
 export function UpdateButton({ pw, lastRun, onDone }: { pw: string; lastRun: string | null; onDone: () => Promise<void> }) {
   const [st, setSt] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
@@ -40,8 +40,8 @@ export function UpdateButton({ pw, lastRun, onDone }: { pw: string; lastRun: str
   };
 
   const active = st?.status === "pending" || st?.status === "running";
-  const note = st?.status === "pending" ? `요청됨 ${hm(st.requested_at)}, PC 확인 대기`
-    : st?.status === "running" ? "PC에서 수집 중"
+  const note = st?.status === "pending" ? `요청됨 ${hm(st.requested_at)}, 수집 시작 대기`
+    : st?.status === "running" ? "수집 중 (몇 분 걸림)"
     : st?.status === "failed" && st.finished_at && (!lastRun || st.finished_at > lastRun) ? `업데이트 실패 ${hm(st.finished_at)}`
     : null;
 
