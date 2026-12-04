@@ -1,6 +1,6 @@
 import { supabase } from "./supabase";
 
-export type BStudent = { bookr_id: number; name: string; class_name: string | null; last_synced_at: string };
+export type BStudent = { bookr_id: number; name: string; class_name: string | null };
 export type BRead = {
   bookr_id: number;
   title: string;
@@ -9,39 +9,38 @@ export type BRead = {
   first_open: string | null;
   completed_at: string | null;
   minutes: number;
-  reading_count: number;
-  exercises: number;
 };
-export type BData = { students: BStudent[]; reads: BRead[]; lastRun: string | null };
+export type BData = { students: BStudent[]; reads: BRead[]; covers: Map<string, string>; lastRun: string | null };
 
-const PAGE = 1000;
-
-async function fetchAllReads(): Promise<BRead[]> {
-  const cols = "bookr_id,title,level,status,first_open,completed_at,minutes,reading_count,exercises";
-  const { count, error } = await supabase.from("bookr_reads").select("id", { count: "exact", head: true });
+/** 비밀번호가 맞으면 데이터, 틀리면 null (확인은 서버에서) */
+export async function loadBookr(password: string): Promise<BData | null> {
+  const { data, error } = await supabase.rpc("bookr_site_data", { p_password: password });
   if (error) throw error;
-  const pages = Math.ceil((count ?? 0) / PAGE);
-  const parts = await Promise.all(
-    Array.from({ length: pages }, (_, i) =>
-      supabase.from("bookr_reads").select(cols).order("id").range(i * PAGE, i * PAGE + PAGE - 1),
-    ),
-  );
-  const out: BRead[] = [];
-  for (const p of parts) {
-    if (p.error) throw p.error;
-    out.push(...(p.data as BRead[]));
-  }
-  return out;
+  if (!data) return null;
+  type Raw = {
+    last_run: string | null;
+    students: [number, string, string | null][];
+    books: [string, number | null, string][];
+    reads: [number, string, number | null, number, string | null, string | null, number][];
+  };
+  const d = data as Raw;
+  return {
+    lastRun: d.last_run,
+    students: d.students.map(([bookr_id, name, class_name]) => ({ bookr_id, name, class_name })),
+    covers: new Map(d.books.map(([t, , url]) => [t, url])),
+    reads: d.reads.map(([bookr_id, title, level, done, first_open, completed_at, minutes]) => ({
+      bookr_id, title, level, status: done ? "completed" : "started", first_open, completed_at, minutes,
+    })),
+  };
 }
 
-export async function loadBookr(): Promise<BData> {
-  const [st, reads, run] = await Promise.all([
-    supabase.from("bookr_students").select("bookr_id,name,class_name,last_synced_at").order("name"),
-    fetchAllReads(),
-    supabase.from("bookr_sync_runs").select("ran_at").order("ran_at", { ascending: false }).limit(1).maybeSingle(),
-  ]);
-  if (st.error) throw st.error;
-  return { students: st.data as BStudent[], reads, lastRun: (run.data as { ran_at: string } | null)?.ran_at ?? null };
+/* ───────── 책 제목 맞추기 (수집 프로그램과 같은 규칙) ───────── */
+export const normTitle = (t: string) =>
+  t.trim().toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ");
+const VARIANT = /(\s*-\s*(american|british|us|uk)|\s+(us|uk)|_linux)$/;
+export function coverOf(covers: Map<string, string>, title: string) {
+  const t = normTitle(title);
+  return covers.get(t) ?? covers.get(t.replace(VARIANT, "").trim()) ?? null;
 }
 
 /* ───────── 날짜 (한국 시간 기준) ───────── */
@@ -104,22 +103,25 @@ export type Summary = {
   minutes: number;       // 기간 내 읽은 시간
   levels: number[];      // 기간 내 완료 레벨 분포 [미확인, L1..L9]
   mainLevel: number | null;
+  maxLevel: number | null; // 전체 기간 완료한 책 중 가장 높은 레벨
+  atLeast: number;       // 기간 내 완료 중 기준 레벨 이상
   last: string | null;   // 마지막 완료 날짜
 };
 
-export function summarize(students: BStudent[], reads: BRead[], range: [string, string] | null): Summary[] {
+export function summarize(students: BStudent[], reads: BRead[], range: [string, string] | null, threshold: number): Summary[] {
   const by = new Map<number, BRead[]>();
   for (const r of reads) (by.get(r.bookr_id) ?? by.set(r.bookr_id, []).get(r.bookr_id)!).push(r);
   return students.map((s) => {
     const rs = by.get(s.bookr_id) ?? [];
     const levels = Array(10).fill(0);
-    let done = 0, doneAll = 0, minutes = 0, last: string | null = null;
+    let done = 0, doneAll = 0, minutes = 0, atLeast = 0, last: string | null = null, maxLevel: number | null = null;
     const titles = new Set<string>();
     for (const r of rs) {
       const date = readDate(r);
       if (isDone(r)) {
         doneAll++;
         if (!last || date! > last) last = date;
+        if (r.level && (maxLevel === null || r.level > maxLevel)) maxLevel = r.level;
       }
       if (!inRange(date, range)) continue;
       minutes += r.minutes;
@@ -127,11 +129,12 @@ export function summarize(students: BStudent[], reads: BRead[], range: [string, 
         done++;
         titles.add(r.title.toLowerCase());
         levels[r.level ?? 0]++;
+        if (r.level && r.level >= threshold) atLeast++;
       }
     }
     let mainLevel: number | null = null;
     for (let i = 1; i <= 9; i++) if (levels[i] > 0 && (mainLevel === null || levels[i] >= levels[mainLevel])) mainLevel = i;
-    return { student: s, done, doneAll, unique: titles.size, minutes, levels, mainLevel, last };
+    return { student: s, done, doneAll, unique: titles.size, minutes, levels, mainLevel, maxLevel, atLeast, last };
   });
 }
 

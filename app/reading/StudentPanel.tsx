@@ -1,17 +1,19 @@
 "use client";
-import { Download } from "lucide-react";
+import clsx from "clsx";
+import { Download, LayoutGrid, List } from "lucide-react";
 import { useMemo, useState } from "react";
 import { BarChart } from "@/components/BarChart";
 import { LevelBadge, LevelLegend } from "@/components/levels";
 import { Badge, Button, SidePanel, Tabs } from "@/components/ui";
 import {
-  BRead, Summary, downloadCsv, fmtMinutes, inRange, isDone, kstDateTime, mdLabel, monthlyCounts, readDate,
+  BRead, Summary, coverOf, downloadCsv, fmtMinutes, inRange, isDone, kstDateTime, mdLabel, monthlyCounts, readDate,
 } from "@/lib/bookr";
 
-export function StudentPanel({ summary, reads, range, rangeLabel, onClose }: {
-  summary: Summary; reads: BRead[]; range: [string, string] | null; rangeLabel: string; onClose: () => void;
+export function StudentPanel({ summary, reads, covers, range, rangeLabel, onClose }: {
+  summary: Summary; reads: BRead[]; covers: Map<string, string>; range: [string, string] | null; rangeLabel: string; onClose: () => void;
 }) {
   const [scope, setScope] = useState<"range" | "all">(range ? "range" : "all");
+  const [view, setView] = useState<"grid" | "list">("grid");
   const s = summary.student;
 
   const allLevels = useMemo(() => {
@@ -32,9 +34,9 @@ export function StudentPanel({ summary, reads, range, rangeLabel, onClose }: {
   );
 
   const exportCsv = () =>
-    downloadCsv(`${s.name}_독서기록.csv`, ["날짜", "책", "레벨", "상태", "처음 연 시각", "완료 시각", "읽은 시간(분)", "읽은 횟수", "완료한 문제"],
+    downloadCsv(`${s.name}_독서기록.csv`, ["날짜", "책", "레벨", "상태", "처음 연 시각", "완료 시각", "읽은 시간(분)"],
       list.map((r) => [readDate(r), r.title, r.level, r.status === "completed" ? "완료" : "시작만",
-        r.first_open ? kstDateTime(r.first_open) : null, r.completed_at ? kstDateTime(r.completed_at) : null, r.minutes, r.reading_count, r.exercises]));
+        r.first_open ? kstDateTime(r.first_open) : null, r.completed_at ? kstDateTime(r.completed_at) : null, r.minutes]));
 
   return (
     <SidePanel open wide onClose={onClose} title={s.name} description={s.class_name ?? undefined}
@@ -60,23 +62,66 @@ export function StudentPanel({ summary, reads, range, rangeLabel, onClose }: {
       </section>
 
       <section className="mt-6">
-        <Tabs value={scope} onChange={setScope}
-          items={[
-            ...(range ? [{ value: "range" as const, label: "기간 내 책", count: reads.filter((r) => inRange(readDate(r), range)).length }] : []),
-            { value: "all" as const, label: "전체 책", count: reads.length },
-          ]} />
-        <ul className="divide-y">
-          {list.map((r, i) => (
-            <li key={i} className="flex items-center gap-3 py-2.5">
-              <span className="tabular w-16 shrink-0 text-xs text-foreground-lighter">{readDate(r) ? mdLabel(readDate(r)!) : "-"}</span>
-              <span className="min-w-0 flex-1 truncate text-sm text-foreground" title={r.title}>{r.title}</span>
-              {r.status !== "completed" && <Badge>시작만</Badge>}
-              <span className="tabular w-12 shrink-0 text-right text-xs text-foreground-lighter">{r.minutes ? `${r.minutes}분` : ""}</span>
-              <span className="w-9 shrink-0 text-right"><LevelBadge level={r.level} /></span>
-            </li>
-          ))}
-          {!list.length && <li className="py-8 text-center text-sm text-foreground-lighter">이 기간에 읽은 책이 없습니다</li>}
-        </ul>
+        <div className="flex items-end justify-between gap-3 border-b">
+          <Tabs value={scope} onChange={setScope} className="border-0"
+            items={[
+              ...(range ? [{ value: "range" as const, label: "기간 내 책", count: reads.filter((r) => inRange(readDate(r), range)).length }] : []),
+              { value: "all" as const, label: "전체 책", count: reads.length },
+            ]} />
+          <div className="mb-1.5 flex gap-0.5">
+            {([["grid", LayoutGrid, "표지로 보기"], ["list", List, "목록으로 보기"]] as const).map(([v, I, label]) => (
+              <button key={v} onClick={() => setView(v)} aria-label={label} aria-pressed={view === v}
+                className={clsx("rounded-md p-1.5", view === v ? "bg-surface-300 text-foreground" : "text-foreground-lighter hover:text-foreground")}>
+                <I size={15} strokeWidth={1.5} />
+              </button>
+            ))}
+          </div>
+        </div>
+        {!list.length && <p className="py-8 text-center text-sm text-foreground-lighter">이 기간에 읽은 책이 없습니다</p>}
+        {view === "grid" ? (
+          <ul className="grid grid-cols-3 gap-x-3 gap-y-4 pt-4 sm:grid-cols-4">
+            {list.map((r, i) => {
+              const src = coverOf(covers, r.title);
+              const d = readDate(r);
+              return (
+                <li key={i} className="flex min-w-0 flex-col gap-1.5">
+                  <div className={clsx("relative aspect-[3/4] overflow-hidden rounded-md border bg-surface-200", r.status !== "completed" && "opacity-50")}>
+                    {src ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="flex h-full items-center justify-center p-2 text-center text-xs text-foreground-lighter">{r.title}</span>
+                    )}
+                    <span className="absolute left-1 top-1"><LevelBadge level={r.level} /></span>
+                  </div>
+                  <span className="line-clamp-2 text-xs leading-snug text-foreground" title={r.title}>{r.title}</span>
+                  <span className="tabular text-[11px] text-foreground-lighter">
+                    {d ? mdLabel(d) : "-"}{r.status !== "completed" && " 시작만"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <ul className="divide-y">
+            {list.map((r, i) => {
+              const src = coverOf(covers, r.title);
+              return (
+                <li key={i} className="flex items-center gap-3 py-2">
+                  <span className="h-10 w-8 shrink-0 overflow-hidden rounded border bg-surface-200">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {src && <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />}
+                  </span>
+                  <span className="tabular w-16 shrink-0 text-xs text-foreground-lighter">{readDate(r) ? mdLabel(readDate(r)!) : "-"}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-foreground" title={r.title}>{r.title}</span>
+                  {r.status !== "completed" && <Badge>시작만</Badge>}
+                  <span className="tabular w-12 shrink-0 text-right text-xs text-foreground-lighter">{r.minutes ? `${r.minutes}분` : ""}</span>
+                  <span className="w-9 shrink-0 text-right"><LevelBadge level={r.level} /></span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
     </SidePanel>
   );

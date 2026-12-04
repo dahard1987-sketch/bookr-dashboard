@@ -6,6 +6,7 @@ const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 export const metadata: Metadata = {
   title: "M-Pick 독서 기록",
+  robots: { index: false, follow: false },
   icons: {
     icon: [
       { url: `${BASE}/favicon.ico`, sizes: "any" },

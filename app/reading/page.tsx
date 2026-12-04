@@ -3,18 +3,17 @@ import clsx from "clsx";
 import { ArrowDown, ArrowUp, Download, RefreshCw, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
-import { Admonition, Button, Card, CardHeader, Chip, EmptyState, Input, PageContainer, Select, Table } from "@/components/ui";
-import { Skeleton } from "@/components/common";
+import { Button, Card, CardHeader, Chip, EmptyState, Input, PageContainer, Select, Table } from "@/components/ui";
 import { LevelBadge, LevelBar, LevelLegend } from "@/components/levels";
 import { BarChart } from "@/components/BarChart";
 import { StudentPanel } from "./StudentPanel";
 import {
-  BData, Period, PERIODS, Summary, addDays, dailyCounts, downloadCsv, fmtMinutes, inRange, kstDateTime, loadBookr,
+  BData, Period, PERIODS, Summary, addDays, dailyCounts, downloadCsv, fmtMinutes, inRange, kstDateTime,
   mdLabel, monthlyCounts, parseYmd, periodRange, readDate, shortDate, summarize, todayKst, ymd,
 } from "@/lib/bookr";
 
 const NO_CLASS = "(반 없음)";
-type SortKey = "name" | "class" | "done" | "doneAll" | "level" | "minutes" | "last";
+type SortKey = "name" | "class" | "done" | "atLeast" | "doneAll" | "level" | "maxLevel" | "minutes" | "last";
 
 /** 조회 조건은 이 브라우저에만 기억 */
 function useStored<T>(key: string, init: T) {
@@ -27,13 +26,12 @@ function useStored<T>(key: string, init: T) {
 }
 
 export default function ReadingPage() {
-  return <Shell page="독서 기록">{() => <Reading />}</Shell>;
+  return <Shell page="독서 기록">{(d, reload) => <Reading data={d} reload={reload} />}</Shell>;
 }
 
-function Reading() {
-  const [data, setData] = useState<BData>();
-  const [error, setError] = useState<string>();
-  const [loading, setLoading] = useState(true);
+function Reading({ data, reload }: { data: BData; reload: () => Promise<void> }) {
+  const [loading, setLoading] = useState(false);
+  const [threshold, setThreshold] = useStored("bookr.threshold", 3);
   const [klass, setKlass] = useStored("bookr.class", "");
   const [period, setPeriod] = useStored<Period>("bookr.period", "30d");
   const [from, setFrom] = useStored("bookr.from", "");
@@ -42,12 +40,7 @@ function Reading() {
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "done", desc: true });
   const [open, setOpen] = useState<Summary | null>(null);
 
-  const load = () => {
-    setLoading(true);
-    setError(undefined);
-    loadBookr().then(setData).catch((e) => setError(e.message ?? String(e))).finally(() => setLoading(false));
-  };
-  useEffect(load, []);
+  const load = async () => { setLoading(true); await reload().catch(() => {}); setLoading(false); };
 
   const range = periodRange(period, from, to);
   const classes = useMemo(() => {
@@ -61,7 +54,7 @@ function Reading() {
   );
   const ids = useMemo(() => new Set(students.map((s) => s.bookr_id)), [students]);
   const reads = useMemo(() => (data?.reads ?? []).filter((r) => ids.has(r.bookr_id)), [data, ids]);
-  const rows = useMemo(() => summarize(students, reads, range), [students, reads, range?.[0], range?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => summarize(students, reads, range, threshold), [students, reads, range?.[0], range?.[1], threshold]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 같은 길이의 직전 기간
   const prevRange: [string, string] | null = range && period !== "all"
@@ -75,6 +68,7 @@ function Reading() {
   const total = rows.reduce((a, r) => a + r.done, 0);
   const readers = rows.filter((r) => r.done > 0).length;
   const minutes = rows.reduce((a, r) => a + r.minutes, 0);
+  const atLeastTotal = rows.reduce((a, r) => a + r.atLeast, 0);
   const levelSum = rows.reduce((a, r) => a.map((v, i) => v + r.levels[i]), Array(10).fill(0) as number[]);
 
   const chart = useMemo(() => {
@@ -97,6 +91,7 @@ function Reading() {
         case "name": return r.student.name;
         case "class": return r.student.class_name ?? "";
         case "level": return r.mainLevel ?? 0;
+        case "maxLevel": return r.maxLevel ?? 0;
         case "last": return r.last ?? "";
         default: return r[sort.key];
       }
@@ -112,8 +107,8 @@ function Reading() {
 
   const exportCsv = () =>
     downloadCsv(`독서기록_${klass || "전체"}_${range ? range.join("_") : "전체"}.csv`,
-      ["학생", "반", "기간 완료", "중복 제외", "전체 완료", "주 레벨", ...Array.from({ length: 9 }, (_, i) => `L${i + 1}`), "레벨 미확인", "읽은 시간(분)", "마지막 완료"],
-      shown.map((r) => [r.student.name, r.student.class_name, r.done, r.unique, r.doneAll, r.mainLevel, ...r.levels.slice(1), r.levels[0], r.minutes, r.last]));
+      ["학생", "반", "기간 완료", `L${threshold} 이상`, "중복 제외", "전체 완료", "주 레벨", "최고 레벨", ...Array.from({ length: 9 }, (_, i) => `L${i + 1}`), "레벨 미확인", "읽은 시간(분)", "마지막 완료"],
+      shown.map((r) => [r.student.name, r.student.class_name, r.done, r.atLeast, r.unique, r.doneAll, r.mainLevel, r.maxLevel, ...r.levels.slice(1), r.levels[0], r.minutes, r.last]));
 
   const th = (key: SortKey, label: string, right?: boolean) => (
     <th className={right ? "!text-right" : undefined}>
@@ -133,6 +128,9 @@ function Reading() {
             <Select value={klass} onChange={(e) => setKlass(e.target.value)} className="w-auto min-w-[200px]" aria-label="반">
               <option value="">전체 반</option>
               {classes.map((c) => <option key={c} value={c}>{c}</option>)}
+            </Select>
+            <Select value={threshold} onChange={(e) => setThreshold(+e.target.value)} className="w-auto" aria-label="기준 레벨">
+              {Array.from({ length: 9 }, (_, i) => <option key={i} value={i + 1}>L{i + 1} 이상</option>)}
             </Select>
             <div className="relative">
               <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-foreground-muted" />
@@ -163,19 +161,16 @@ function Reading() {
       </div>
 
       <PageContainer className="flex flex-col gap-6 py-6">
-        {error && <Admonition type="destructive" title="기록을 불러오지 못했습니다">{error}</Admonition>}
-
-        {loading && !data ? (
-          <Card className="p-5"><Skeleton rows={5} /></Card>
-        ) : data && !data.students.length ? (
+        {!data.students.length ? (
           <EmptyState title="아직 올라온 기록이 없습니다" description="PC의 BOOKR 수집 프로그램(3_실행.bat)을 한 번 실행하면 여기에 나타납니다." />
-        ) : data && (
+        ) : (
           <>
             <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border lg:grid-cols-4">
               <Kpi label="완료 권수" value={total.toLocaleString()}
                 sub={prevDone !== null ? <Delta now={total} prev={prevDone} /> : rangeLabel} />
               <Kpi label="읽은 학생" value={`${readers}`} unit={`/ ${rows.length}명`} sub={rows.length ? `${Math.round((readers / rows.length) * 100)}%` : ""} />
-              <Kpi label="1인 평균" value={rows.length ? (total / rows.length).toFixed(1) : "0"} unit="권" sub={readers ? `읽은 학생만 ${(total / readers).toFixed(1)}권` : ""} />
+              <Kpi label={`L${threshold} 이상 완료`} value={atLeastTotal.toLocaleString()} unit="권"
+                sub={total ? `전체의 ${Math.round((atLeastTotal / total) * 100)}%, 1인 평균 ${(total / Math.max(1, rows.length)).toFixed(1)}권` : ""} />
               <Kpi label="읽은 시간" value={fmtMinutes(minutes)} sub={readers ? `1인 ${fmtMinutes(Math.round(minutes / readers))}` : ""} />
             </div>
 
@@ -195,8 +190,10 @@ function Reading() {
                     {th("name", "학생")}
                     {!klass && th("class", "반")}
                     {th("done", "기간 완료", true)}
+                    {th("atLeast", `L${threshold} 이상`, true)}
                     {th("doneAll", "전체 완료", true)}
                     {th("level", "주 레벨")}
+                    {th("maxLevel", "최고 레벨")}
                     <th className="hidden md:table-cell">레벨 분포</th>
                     {th("minutes", "읽은 시간", true)}
                     {th("last", "마지막 완료")}
@@ -208,15 +205,17 @@ function Reading() {
                       <td className="whitespace-nowrap text-foreground">{r.student.name}</td>
                       {!klass && <td className="whitespace-nowrap text-foreground-light">{r.student.class_name ?? "-"}</td>}
                       <td className="tabular text-right text-foreground">{r.done}</td>
+                      <td className="tabular text-right text-foreground">{r.atLeast || <span className="text-foreground-muted">0</span>}</td>
                       <td className="tabular text-right text-foreground-light">{r.doneAll}</td>
                       <td><LevelBadge level={r.mainLevel} /></td>
+                      <td><LevelBadge level={r.maxLevel} /></td>
                       <td className="hidden min-w-[160px] md:table-cell"><LevelBar levels={r.levels} /></td>
                       <td className="tabular whitespace-nowrap text-right text-foreground-light">{r.minutes ? fmtMinutes(r.minutes) : "-"}</td>
                       <td className="tabular whitespace-nowrap text-foreground-light">{r.last ? mdLabel(r.last) : "-"}</td>
                     </tr>
                   ))}
                   {!shown.length && (
-                    <tr><td colSpan={8} className="py-10 text-center text-foreground-lighter">조건에 맞는 학생이 없습니다</td></tr>
+                    <tr><td colSpan={10} className="py-10 text-center text-foreground-lighter">조건에 맞는 학생이 없습니다</td></tr>
                   )}
                 </tbody>
               </Table>
@@ -226,7 +225,7 @@ function Reading() {
       </PageContainer>
 
       {open && data && (
-        <StudentPanel summary={open} reads={data.reads.filter((r) => r.bookr_id === open.student.bookr_id)}
+        <StudentPanel summary={open} covers={data.covers} reads={data.reads.filter((r) => r.bookr_id === open.student.bookr_id)}
           range={range} rangeLabel={rangeLabel} onClose={() => setOpen(null)} />
       )}
     </>
