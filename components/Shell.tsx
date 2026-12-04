@@ -1,12 +1,11 @@
 "use client";
-import { Lock, LayoutDashboard } from "lucide-react";
+import { Lock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { LogoMark } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 import { Button, Field, Input } from "./ui";
 import { BData, loadBookr } from "@/lib/bookr";
 
-const DASHBOARD_URL = "https://dahard1987-sketch.github.io/academy-dashboard/";
 const KEY = "bookr.pw";
 
 /** 사이트 비밀번호 확인 후 데이터를 넘겨줌. 비밀번호는 이 기기에만 기억 */
@@ -83,10 +82,6 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
           <span className="truncate text-foreground">{page}</span>
         </nav>
         <div className="flex items-center gap-1 pr-3">
-          <a href={DASHBOARD_URL} className="inline-flex h-[26px] items-center gap-1.5 rounded-md px-2 text-xs text-foreground-lighter transition-colors hover:bg-surface-300 hover:text-foreground">
-            <LayoutDashboard size={14} strokeWidth={1.5} />
-            <span className="hidden sm:inline">학원 대시보드</span>
-          </a>
           <ThemeToggle />
           <button onClick={lock} className="inline-flex h-[26px] items-center gap-1.5 rounded-md px-2 text-xs text-foreground-lighter transition-colors hover:bg-surface-300 hover:text-foreground">
             <Lock size={14} strokeWidth={1.5} />
