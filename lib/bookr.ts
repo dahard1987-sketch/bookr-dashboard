@@ -40,7 +40,8 @@ export const normTitle = (t: string) =>
 const VARIANT = /(\s*-\s*(american|british|us|uk)|\s+(us|uk)|_linux)$/;
 export function coverOf(covers: Map<string, string>, title: string) {
   const t = normTitle(title);
-  return covers.get(t) ?? covers.get(t.replace(VARIANT, "").trim()) ?? null;
+  const url = covers.get(t) ?? covers.get(t.replace(VARIANT, "").trim()) ?? null;
+  return url ? url.replace("/original_4k.", "/original.") : null;  // 4K 원본 대신 일반 크기
 }
 
 /* ───────── 날짜 (한국 시간 기준) ───────── */
