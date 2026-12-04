@@ -240,3 +240,16 @@ export const fmtMinutes = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간
 export const levelColor = (lv: number | null) =>
   lv ? `hsl(272 ${28 + lv * 3}% ${84 - lv * 6.5}%)` : "rgb(var(--border-stronger))";
 export const levelText = (lv: number | null) => (lv && lv >= 5 ? "#fff" : "rgb(23 23 23)");
+
+/** 같은 책을 여러 번 완료했으면 처음 완료한 기록만 남김 (미국판 같은 판 표시는 같은 책으로 봄) */
+export function dropRereads(reads: BRead[]): BRead[] {
+  const first = new Map<string, BRead>();
+  for (const r of reads) {
+    if (!isDone(r)) continue;
+    const k = `${r.bookr_id}|${normTitle(r.title).replace(VARIANT, "").trim()}`;
+    const f = first.get(k);
+    if (!f || r.completed_at! < f.completed_at!) first.set(k, r);
+  }
+  const keep = new Set(first.values());
+  return reads.filter((r) => !isDone(r) || keep.has(r));
+}

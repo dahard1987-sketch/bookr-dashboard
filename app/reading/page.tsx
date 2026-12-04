@@ -11,7 +11,7 @@ import { UpdateButton } from "./UpdateButton";
 import { PeriodPicker, PeriodState } from "@/components/PeriodPicker";
 import {
   BData, BRead, Period, PERIODS, Summary, addDays, dailyCounts, fmtMinutes, inRange, kstDateTime,
-  listMonths, listTerms, mdLabel, monthLabel, monthlyCounts, parseYmd, periodRange, readDate, shortDate, summarize,
+  listMonths, listTerms, mdLabel, monthLabel, monthlyCounts, parseYmd, periodRange, readDate, shortDate, summarize, dropRereads,
   termLabel, termOf, todayKst, ymd,
 } from "@/lib/bookr";
 
@@ -39,6 +39,9 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
   const [term, setTerm] = useStored("bookr.term", "");
   const [view, setView] = useStored<View>("bookr.view", "students");
   const [threshold, setThreshold] = useStored("bookr.threshold", 3);
+  const [noReread, setNoReread] = useStored("bookr.noReread", true);
+  // 체크하면 같은 책을 다시 완료한 기록은 빼고 셈 (처음 완료한 기록만)
+  const allReads = useMemo(() => (noReread ? dropRereads(data.reads) : data.reads), [data, noReread]);
   const [klass, setKlass] = useStored("bookr.class", "");
   const [storedPeriod, setPeriod] = useStored<Period>("bookr.period", "term");
   const period: Period = PERIODS.some((p) => p.value === storedPeriod) ? storedPeriod : "term";
@@ -68,10 +71,10 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
   }, [data]);
 
   // 전체 학생 요약 (캠퍼스 반별 비교에도 씀)
-  const allRows = useMemo(() => summarize(data.students, data.reads, range, threshold), [data, rk]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allRows = useMemo(() => summarize(data.students, allReads, range, threshold), [data, allReads, rk]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => allRows.filter((r) => !klass || (r.student.class_name ?? NO_CLASS) === klass), [allRows, klass]);
   const ids = useMemo(() => new Set(rows.map((r) => r.student.bookr_id)), [rows]);
-  const reads = useMemo(() => data.reads.filter((r) => ids.has(r.bookr_id)), [data, ids]);
+  const reads = useMemo(() => allReads.filter((r) => ids.has(r.bookr_id)), [allReads, ids]);
 
   const open = openId === null ? null : allRows.find((r) => r.student.bookr_id === openId) ?? null;
 
@@ -133,6 +136,11 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
             <Select value={threshold} onChange={(e) => setThreshold(+e.target.value)} className="w-auto" aria-label="기준 레벨">
               {Array.from({ length: 9 }, (_, i) => <option key={i} value={i + 1}>L{i + 1} 이상</option>)}
             </Select>
+            <label className="flex h-[34px] cursor-pointer select-none items-center gap-2 px-1 text-sm text-foreground-light">
+              <input type="checkbox" checked={noReread} onChange={(e) => setNoReread(e.target.checked)}
+                className="h-4 w-4 accent-[rgb(var(--brand))]" />
+              중복으로 읽은 책 제외
+            </label>
             {view === "students" && (
               <div className="relative">
                 <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-foreground-muted" />
@@ -206,7 +214,7 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
       </PageContainer>
 
       {open && (
-        <StudentPanel student={open.student} covers={data.covers} reads={data.reads.filter((r) => r.bookr_id === open.student.bookr_id)}
+        <StudentPanel student={open.student} covers={data.covers} reads={allReads.filter((r) => r.bookr_id === open.student.bookr_id)}
           initial={pstate} months={months} terms={terms} threshold={threshold} onClose={() => setOpenId(null)} />
       )}
     </>
