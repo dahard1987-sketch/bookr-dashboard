@@ -155,6 +155,7 @@ export type Summary = {
   idleDays: number | null;   // 마지막으로 읽은 날부터 오늘까지 며칠
   perWeek: number;       // 기간 내 주당 평균 완료 권수
   perMonth: number;      // 기간 내 월평균 완료 권수 (진행 중인 기간은 오늘까지 기준)
+  perBook: number | null; // 기간 내 완료한 책 한 권당 평균 읽은 시간(분)
 };
 
 const daysBetween = (a: string, b: string) => Math.round((+parseYmd(b) - +parseYmd(a)) / 864e5);
@@ -165,6 +166,7 @@ export function summarize(students: BStudent[], reads: BRead[], range: [string, 
   return students.map((s) => {
     const rs = by.get(s.bookr_id) ?? [];
     const levels = Array(10).fill(0);
+    let doneMinutes = 0;
     let done = 0, doneAll = 0, minutes = 0, atLeast = 0, last: string | null = null, maxLevel: number | null = null;
     let lastActive: string | null = null, firstActive: string | null = null;
     const titles = new Set<string>();
@@ -181,6 +183,7 @@ export function summarize(students: BStudent[], reads: BRead[], range: [string, 
       minutes += r.minutes;
       if (isDone(r)) {
         done++;
+        doneMinutes += r.minutes;
         titles.add(r.title.toLowerCase());
         levels[r.level ?? 0]++;
         if (r.level && r.level >= threshold) atLeast++;
@@ -193,7 +196,7 @@ export function summarize(students: BStudent[], reads: BRead[], range: [string, 
     const perWeek = span > 0 ? (done / span) * 7 : 0;
     const perMonth = span > 0 ? (done / Math.max(span, 30.44)) * 30.44 : 0;
     const idleDays = lastActive ? Math.max(0, daysBetween(lastActive, today)) : null;
-    return { student: s, done, doneAll, unique: titles.size, minutes, levels, mainLevel, maxLevel, atLeast, last, lastActive, idleDays, perWeek, perMonth };
+    return { student: s, done, doneAll, unique: titles.size, minutes, levels, mainLevel, maxLevel, atLeast, last, lastActive, idleDays, perWeek, perMonth, perBook: done ? doneMinutes / done : null };
   });
 }
 
@@ -237,18 +240,3 @@ export const fmtMinutes = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간
 export const levelColor = (lv: number | null) =>
   lv ? `hsl(272 ${28 + lv * 3}% ${84 - lv * 6.5}%)` : "rgb(var(--border-stronger))";
 export const levelText = (lv: number | null) => (lv && lv >= 5 ? "#fff" : "rgb(23 23 23)");
-
-/* ───────── CSV (엑셀에서 한글이 깨지지 않게 BOM 포함) ───────── */
-export function downloadCsv(name: string, header: string[], rows: (string | number | null)[][]) {
-  const esc = (v: string | number | null) => {
-    const s = v === null ? "" : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const text = "﻿" + [header, ...rows].map((r) => r.map(esc).join(",")).join("\r\n");
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}

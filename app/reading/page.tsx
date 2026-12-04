@@ -1,6 +1,6 @@
 "use client";
 import clsx from "clsx";
-import { ArrowDown, ArrowUp, Download, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Button, Card, CardHeader, EmptyState, Input, PageContainer, Select, Table, Tabs } from "@/components/ui";
@@ -10,13 +10,13 @@ import { StudentPanel } from "./StudentPanel";
 import { UpdateButton } from "./UpdateButton";
 import { PeriodPicker, PeriodState } from "@/components/PeriodPicker";
 import {
-  BData, BRead, Period, PERIODS, Summary, addDays, dailyCounts, downloadCsv, fmtMinutes, inRange, kstDateTime,
+  BData, BRead, Period, PERIODS, Summary, addDays, dailyCounts, fmtMinutes, inRange, kstDateTime,
   listMonths, listTerms, mdLabel, monthLabel, monthlyCounts, parseYmd, periodRange, readDate, shortDate, summarize,
   termLabel, termOf, todayKst, ymd,
 } from "@/lib/bookr";
 
 const NO_CLASS = "(반 없음)";
-type SortKey = "name" | "class" | "done" | "perWeek" | "perMonth" | "atLeast" | "doneAll" | "level" | "maxLevel" | "minutes" | "idle";
+type SortKey = "name" | "class" | "done" | "perWeek" | "perMonth" | "perBook" | "atLeast" | "doneAll" | "level" | "maxLevel" | "minutes" | "idle";
 type View = "students" | "campus";
 
 /** 조회 조건은 이 브라우저에만 기억 */
@@ -85,6 +85,7 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
         case "level": return r.mainLevel ?? 0;
         case "maxLevel": return r.maxLevel ?? 0;
         case "idle": return r.idleDays ?? 99999;
+        case "perBook": return r.perBook ?? -1;
         default: return r[sort.key];
       }
     };
@@ -97,13 +98,6 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
 
   const rangeLabel = period === "month" ? monthLabel(curMonth) : period === "term" ? termLabel(curTerm)
     : range ? `${range[0]} - ${range[1]}` : "전체 기간";
-
-  const exportCsv = () =>
-    downloadCsv(`독서기록_${klass || "전체"}_${range ? range.join("_") : "전체"}.csv`,
-      ["학생", "반", "기간 완료", "주당 평균", "월평균", `L${threshold} 이상`, "주 레벨", "최고 레벨", "며칠째 안 읽음", "읽은 시간(분)", "전체 완료", "중복 제외",
-        ...Array.from({ length: 9 }, (_, i) => `L${i + 1}`), "레벨 미확인", "마지막으로 읽은 날"],
-      shown.map((r) => [r.student.name, r.student.class_name, r.done, +r.perWeek.toFixed(1), +r.perMonth.toFixed(1), r.atLeast, r.mainLevel, r.maxLevel, r.idleDays,
-        r.minutes, r.doneAll, r.unique, ...r.levels.slice(1), r.levels[0], r.lastActive]));
 
   const th = (key: SortKey, label: string, right?: boolean, cls?: string) => (
     <th className={clsx(right && "!text-right", cls)}>
@@ -148,7 +142,6 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
             <div className="ml-auto flex items-center gap-2">
               {data.lastRun && <span className="tabular hidden text-xs text-foreground-lighter sm:inline">수집 {kstDateTime(data.lastRun)}</span>}
               <UpdateButton pw={pw} lastRun={data.lastRun} onDone={reload} />
-              {view === "students" && <Button onClick={exportCsv} disabled={!shown.length}><Download />CSV</Button>}
             </div>
           </div>
           {picker}
@@ -175,7 +168,8 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
                   {th("maxLevel", "최고 레벨")}
                   <th className="hidden 2xl:table-cell">레벨 분포</th>
                   {th("idle", "안 읽은 지", true)}
-                  {th("minutes", "읽은 시간", true, "hidden md:table-cell")}
+                  {th("perBook", "권당 시간", true)}
+                  {th("minutes", "읽은 시간", true, "hidden 2xl:table-cell")}
                   {th("doneAll", "전체 완료", true, "hidden md:table-cell")}
                 </tr>
               </thead>
@@ -194,12 +188,13 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
                     <td className="tabular whitespace-nowrap text-right" title={r.lastActive ? `마지막으로 읽은 날 ${mdLabel(r.lastActive)}` : undefined}>
                       <Idle days={r.idleDays} />
                     </td>
-                    <td className="tabular hidden whitespace-nowrap text-right text-foreground-light md:table-cell">{r.minutes ? fmtMinutes(r.minutes) : "-"}</td>
+                    <td className="tabular whitespace-nowrap text-right text-foreground-light">{r.perBook !== null ? `${r.perBook.toFixed(1)}분` : "-"}</td>
+                    <td className="tabular hidden whitespace-nowrap text-right text-foreground-light 2xl:table-cell">{r.minutes ? fmtMinutes(r.minutes) : "-"}</td>
                     <td className="tabular hidden text-right text-foreground-light md:table-cell">{r.doneAll}</td>
                   </tr>
                 ))}
                 {!shown.length && (
-                  <tr><td colSpan={12} className="py-10 text-center text-foreground-lighter">조건에 맞는 학생이 없습니다</td></tr>
+                  <tr><td colSpan={13} className="py-10 text-center text-foreground-lighter">조건에 맞는 학생이 없습니다</td></tr>
                 )}
               </tbody>
             </Table>

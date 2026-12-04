@@ -53,7 +53,7 @@ export function UpdateButton({ pw, lastRun, onDone }: { pw: string; lastRun: str
   const failed = st?.status === "failed" && st.finished_at && (!lastRun || st.finished_at > lastRun);
 
   const note = active
-    ? (st?.status === "pending" ? `요청됨 ${hm(st.requested_at!)}, 곧 시작` : "업데이트 중, 약 4분")
+    ? (st?.status === "pending" ? `요청됨 ${hm(st.requested_at!)}, 곧 시작` : "업데이트 중")
     : cooling ? `${hm(nextAllowed!)} 이후 업데이트 가능`
     : failed ? `업데이트 실패 ${hm(st!.finished_at!)}` : null;
 
@@ -72,11 +72,7 @@ export function UpdateButton({ pw, lastRun, onDone }: { pw: string; lastRun: str
             onKeyDown={(e) => e.key === "Escape" && setAsk(false)}
             className="w-full max-w-[400px] rounded-lg border bg-background-alternative p-5 shadow-overlay">
             <h2 id="upd-title" className="text-base text-foreground">기록을 업데이트할까요?</h2>
-            <p className="mt-2 text-sm leading-relaxed text-foreground-light">
-              업데이트에 약 4분 걸립니다. (BOOKR에서 받아오기 약 3분, 정리 약 1분)
-              <br />한 번만 누르면 되고, 끝나면 화면이 자동으로 바뀝니다.
-              <br />업데이트 후 2시간 동안은 다시 할 수 없습니다.
-            </p>
+            <p className="mt-2 text-sm text-foreground-light">최대 10분까지 걸립니다.</p>
             <div className="mt-5 flex justify-end gap-2">
               <Button onClick={() => setAsk(false)}>취소</Button>
               <Button variant="primary" onClick={request} autoFocus>확인</Button>

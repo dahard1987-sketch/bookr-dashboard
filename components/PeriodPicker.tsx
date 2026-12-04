@@ -10,7 +10,7 @@ export function PeriodPicker({ value, onChange, months, terms }: {
 }) {
   const { period, month, term, from, to } = value;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex min-h-[26px] flex-wrap items-center gap-1.5">
       {PERIODS.map((p) => (
         <Chip key={p.value} selected={period === p.value}
           onClick={() => {
@@ -21,20 +21,20 @@ export function PeriodPicker({ value, onChange, months, terms }: {
         </Chip>
       ))}
       {period === "month" && (
-        <Select value={month} onChange={(e) => onChange({ month: e.target.value })} className="h-[26px] w-auto py-0 text-xs" aria-label="월">
+        <Select value={month} onChange={(e) => onChange({ month: e.target.value })} className="!h-[26px] w-auto !py-0 !text-xs" aria-label="월">
           {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
         </Select>
       )}
       {period === "term" && (
-        <Select value={term} onChange={(e) => onChange({ term: e.target.value })} className="h-[26px] w-auto py-0 text-xs" aria-label="학기">
+        <Select value={term} onChange={(e) => onChange({ term: e.target.value })} className="!h-[26px] w-auto !py-0 !text-xs" aria-label="학기">
           {terms.map((t) => <option key={t} value={t}>{termLabel(t)}{t === termOf(todayKst()) ? " (진행 중)" : ""}</option>)}
         </Select>
       )}
       {period === "custom" && (
         <span className="flex items-center gap-1.5">
-          <Input type="date" value={from} max={ymd(new Date())} onChange={(e) => onChange({ from: e.target.value })} className="h-[26px] w-[140px] text-xs" aria-label="시작일" />
+          <Input type="date" value={from} max={ymd(new Date())} onChange={(e) => onChange({ from: e.target.value })} className="!h-[26px] w-[140px] !py-0 !text-xs" aria-label="시작일" />
           <span className="text-foreground-muted">-</span>
-          <Input type="date" value={to} max={ymd(new Date())} onChange={(e) => onChange({ to: e.target.value })} className="h-[26px] w-[140px] text-xs" aria-label="종료일" />
+          <Input type="date" value={to} max={ymd(new Date())} onChange={(e) => onChange({ to: e.target.value })} className="!h-[26px] w-[140px] !py-0 !text-xs" aria-label="종료일" />
         </span>
       )}
     </div>

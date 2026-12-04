@@ -1,13 +1,13 @@
 "use client";
 import clsx from "clsx";
-import { Download, LayoutGrid, List } from "lucide-react";
+import { LayoutGrid, List } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { BarChart } from "@/components/BarChart";
 import { LevelBadge, LevelBar, LevelLegend } from "@/components/levels";
-import { Badge, Button, SidePanel, Tabs } from "@/components/ui";
+import { Badge, SidePanel, Tabs } from "@/components/ui";
 import { PeriodPicker, PeriodState, periodLabel } from "@/components/PeriodPicker";
 import {
-  BRead, BStudent, Summary, coverOf, periodRange, summarize, downloadCsv, fmtMinutes, termCounts, inRange, isDone, kstDateTime, mdLabel, monthlyCounts, readDate,
+  BRead, BStudent, Summary, coverOf, periodRange, summarize, fmtMinutes, termCounts, inRange, isDone, mdLabel, monthlyCounts, readDate,
 } from "@/lib/bookr";
 
 export function StudentPanel({ student, reads, covers, initial, months: monthList, terms: termList, threshold, onClose }: {
@@ -44,14 +44,8 @@ export function StudentPanel({ student, reads, covers, initial, months: monthLis
     [reads, effScope, range],
   );
 
-  const exportCsv = () =>
-    downloadCsv(`${s.name}_독서기록.csv`, ["날짜", "책", "레벨", "상태", "처음 연 시각", "완료 시각", "읽은 시간(분)"],
-      list.map((r) => [readDate(r), r.title, r.level, r.status === "completed" ? "완료" : "시작만",
-        r.first_open ? kstDateTime(r.first_open) : null, r.completed_at ? kstDateTime(r.completed_at) : null, r.minutes]));
-
   return (
-    <SidePanel open wide onClose={onClose} title={s.name} description={s.class_name ?? undefined}
-      footer={<Button onClick={exportCsv} disabled={!list.length}><Download />책 목록 CSV</Button>}>
+    <SidePanel open wide onClose={onClose} title={s.name} description={s.class_name ?? undefined}>
       <div className="mb-4"><PeriodPicker value={ps} months={monthList} terms={termList} onChange={(v) => setPs({ ...ps, ...v })} /></div>
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4">
         <Stat label={rangeLabel === "전체 기간" ? "완료" : "기간 완료"} value={summary.done} sub={`주당 ${summary.perWeek.toFixed(1)}권`} />
