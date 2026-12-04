@@ -1,19 +1,29 @@
 "use client";
 import clsx from "clsx";
 import { Download, LayoutGrid, List } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BarChart } from "@/components/BarChart";
 import { LevelBadge, LevelBar, LevelLegend } from "@/components/levels";
 import { Badge, Button, SidePanel, Tabs } from "@/components/ui";
+import { PeriodPicker, PeriodState, periodLabel } from "@/components/PeriodPicker";
 import {
-  BRead, Summary, coverOf, downloadCsv, fmtMinutes, termCounts, inRange, isDone, kstDateTime, mdLabel, monthlyCounts, readDate,
+  BRead, BStudent, Summary, coverOf, periodRange, summarize, downloadCsv, fmtMinutes, termCounts, inRange, isDone, kstDateTime, mdLabel, monthlyCounts, readDate,
 } from "@/lib/bookr";
 
-export function StudentPanel({ summary, reads, covers, range, rangeLabel, onClose }: {
-  summary: Summary; reads: BRead[]; covers: Map<string, string>; range: [string, string] | null; rangeLabel: string; onClose: () => void;
+export function StudentPanel({ student, reads, covers, initial, months: monthList, terms: termList, threshold, onClose }: {
+  student: BStudent; reads: BRead[]; covers: Map<string, string>; initial: PeriodState; months: string[]; terms: string[];
+  threshold: number; onClose: () => void;
 }) {
+  // 상세 안의 기간은 바깥 표와 따로 움직임 (처음엔 바깥 표와 같은 기간)
+  const [ps, setPs] = useState<PeriodState>(initial);
+  const range = periodRange(ps.period, ps);
+  const rangeLabel = periodLabel(ps, range);
+  const summary: Summary = useMemo(() => summarize([student], reads, range, threshold)[0], [student, reads, range?.[0], range?.[1], threshold]); // eslint-disable-line react-hooks/exhaustive-deps
   const [scope, setScope] = useState<"range" | "all">(range ? "range" : "all");
   const [view, setView] = useState<"grid" | "list">("grid");
+  const effScope = range ? scope : "all";
+  // 기간을 바꾸면 그 기간의 책을 먼저 보여줌
+  useEffect(() => { if (range) setScope("range"); }, [range?.[0], range?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const s = summary.student;
 
   const allLevels = useMemo(() => {
@@ -29,9 +39,9 @@ export function StudentPanel({ summary, reads, covers, range, rangeLabel, onClos
   );
   const list = useMemo(
     () => reads
-      .filter((r) => scope === "all" || inRange(readDate(r), range))
+      .filter((r) => effScope === "all" || inRange(readDate(r), range))
       .sort((a, b) => ((b.completed_at ?? b.first_open ?? "") > (a.completed_at ?? a.first_open ?? "") ? 1 : -1)),
-    [reads, scope, range],
+    [reads, effScope, range],
   );
 
   const exportCsv = () =>
@@ -42,8 +52,9 @@ export function StudentPanel({ summary, reads, covers, range, rangeLabel, onClos
   return (
     <SidePanel open wide onClose={onClose} title={s.name} description={s.class_name ?? undefined}
       footer={<Button onClick={exportCsv} disabled={!list.length}><Download />책 목록 CSV</Button>}>
+      <div className="mb-4"><PeriodPicker value={ps} months={monthList} terms={termList} onChange={(v) => setPs({ ...ps, ...v })} /></div>
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4">
-        <Stat label="기간 완료" value={summary.done} sub={`주당 ${summary.perWeek.toFixed(1)}권`} />
+        <Stat label={rangeLabel === "전체 기간" ? "완료" : "기간 완료"} value={summary.done} sub={`주당 ${summary.perWeek.toFixed(1)}권`} />
         <Stat label="전체 완료" value={summary.doneAll} sub={`중복 제외 ${uniqueAll}권`} />
         <Stat label="마지막으로 읽은 날" value={summary.lastActive ? mdLabel(summary.lastActive) : "-"}
           sub={summary.idleDays === null ? undefined : summary.idleDays === 0 ? "오늘" : `${summary.idleDays}일 전`} />
@@ -97,7 +108,7 @@ export function StudentPanel({ summary, reads, covers, range, rangeLabel, onClos
 
       <section className="mt-6">
         <div className="flex items-end justify-between gap-3 border-b">
-          <Tabs value={scope} onChange={setScope} className="border-0"
+          <Tabs value={effScope} onChange={setScope} className="border-0"
             items={[
               ...(range ? [{ value: "range" as const, label: "기간 내 책", count: reads.filter((r) => inRange(readDate(r), range)).length }] : []),
               { value: "all" as const, label: "전체 책", count: reads.length },

@@ -3,11 +3,12 @@ import clsx from "clsx";
 import { ArrowDown, ArrowUp, Download, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
-import { Button, Card, CardHeader, Chip, EmptyState, Input, PageContainer, Select, Table, Tabs } from "@/components/ui";
+import { Button, Card, CardHeader, EmptyState, Input, PageContainer, Select, Table, Tabs } from "@/components/ui";
 import { LevelBadge, LevelBar, LevelLegend } from "@/components/levels";
 import { BarChart } from "@/components/BarChart";
 import { StudentPanel } from "./StudentPanel";
 import { UpdateButton } from "./UpdateButton";
+import { PeriodPicker, PeriodState } from "@/components/PeriodPicker";
 import {
   BData, BRead, Period, PERIODS, Summary, addDays, dailyCounts, downloadCsv, fmtMinutes, inRange, kstDateTime,
   listMonths, listTerms, mdLabel, monthLabel, monthlyCounts, parseYmd, periodRange, readDate, shortDate, summarize,
@@ -45,7 +46,7 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
   const [to, setTo] = useStored("bookr.to", "");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "done", desc: true });
-  const [open, setOpen] = useState<Summary | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
 
   const first = useMemo(() => {
     let f = todayKst();
@@ -71,6 +72,8 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
   const rows = useMemo(() => allRows.filter((r) => !klass || (r.student.class_name ?? NO_CLASS) === klass), [allRows, klass]);
   const ids = useMemo(() => new Set(rows.map((r) => r.student.bookr_id)), [rows]);
   const reads = useMemo(() => data.reads.filter((r) => ids.has(r.bookr_id)), [data, ids]);
+
+  const open = openId === null ? null : allRows.find((r) => r.student.bookr_id === openId) ?? null;
 
   const shown = useMemo(() => {
     const k = q.trim().toLowerCase();
@@ -112,6 +115,18 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
     </th>
   );
 
+  const pstate: PeriodState = { period, month: curMonth, term: curTerm, from, to };
+  const picker = (
+    <PeriodPicker value={pstate} months={months} terms={terms}
+      onChange={(v) => {
+        if (v.period !== undefined) setPeriod(v.period);
+        if (v.month !== undefined) setMonth(v.month);
+        if (v.term !== undefined) setTerm(v.term);
+        if (v.from !== undefined) setFrom(v.from);
+        if (v.to !== undefined) setTo(v.to);
+      }} />
+  );
+
   return (
     <>
       <div className="border-b bg-background">
@@ -136,31 +151,7 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
               {view === "students" && <Button onClick={exportCsv} disabled={!shown.length}><Download />CSV</Button>}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {PERIODS.map((p) => (
-              <Chip key={p.value} selected={period === p.value}
-                onClick={() => { setPeriod(p.value); if (p.value === "custom" && !from) { const t = todayKst(); setFrom(addDays(t, -13)); setTo(t); } }}>
-                {p.label}
-              </Chip>
-            ))}
-            {period === "month" && (
-              <Select value={curMonth} onChange={(e) => setMonth(e.target.value)} className="h-[26px] w-auto py-0 text-xs" aria-label="월">
-                {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
-              </Select>
-            )}
-            {period === "term" && (
-              <Select value={curTerm} onChange={(e) => setTerm(e.target.value)} className="h-[26px] w-auto py-0 text-xs" aria-label="학기">
-                {terms.map((t) => <option key={t} value={t}>{termLabel(t)}{t === termOf(todayKst()) ? " (진행 중)" : ""}</option>)}
-              </Select>
-            )}
-            {period === "custom" && (
-              <span className="flex items-center gap-1.5">
-                <Input type="date" value={from} max={ymd(new Date())} onChange={(e) => setFrom(e.target.value)} className="h-[26px] w-[140px] text-xs" aria-label="시작일" />
-                <span className="text-foreground-muted">-</span>
-                <Input type="date" value={to} max={ymd(new Date())} onChange={(e) => setTo(e.target.value)} className="h-[26px] w-[140px] text-xs" aria-label="종료일" />
-              </span>
-            )}
-          </div>
+          {picker}
           <Tabs value={view} onChange={setView} className="-mb-px border-0"
             items={[{ value: "students", label: "학생", count: rows.length }, { value: "campus", label: "캠퍼스" }]} />
         </PageContainer>
@@ -190,7 +181,7 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
               </thead>
               <tbody>
                 {shown.map((r) => (
-                  <tr key={r.student.bookr_id} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setOpen(r)}>
+                  <tr key={r.student.bookr_id} onClick={() => setOpenId(r.student.bookr_id)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setOpenId(r.student.bookr_id)}>
                     <td className="whitespace-nowrap text-foreground">{r.student.name}</td>
                     {!klass && <td className="hidden whitespace-nowrap text-foreground-light lg:table-cell">{r.student.class_name ?? "-"}</td>}
                     <td className="tabular text-right text-foreground">{r.done}</td>
@@ -220,8 +211,8 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
       </PageContainer>
 
       {open && (
-        <StudentPanel summary={open} covers={data.covers} reads={data.reads.filter((r) => r.bookr_id === open.student.bookr_id)}
-          range={range} rangeLabel={rangeLabel} onClose={() => setOpen(null)} />
+        <StudentPanel student={open.student} covers={data.covers} reads={data.reads.filter((r) => r.bookr_id === open.student.bookr_id)}
+          initial={pstate} months={months} terms={terms} threshold={threshold} onClose={() => setOpenId(null)} />
       )}
     </>
   );
