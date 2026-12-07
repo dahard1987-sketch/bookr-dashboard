@@ -10,9 +10,10 @@ import { Button, Field, Input } from "./ui";
 import { BData, loadBookr } from "@/lib/bookr";
 
 const KEY = "bookr.pw";
+const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const NAV = [
-  { href: "/reading", label: "독서 기록" },
-  { href: "/elt", label: "ELT Skills" },
+  { href: "/reading", label: "독서 기록", logo: "bookr", h: "h-[20px]" },
+  { href: "/elt", label: "ELT Skills", logo: "elt", h: "h-[17px]" },
 ];
 // 화면을 옮겨 다녀도 데이터를 다시 받지 않게 보관
 let cache: { pw: string; data: BData } | null = null;
@@ -72,7 +73,7 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
         <main className="flex flex-1 flex-col items-center px-5 pb-16">
           <form onSubmit={(e) => { e.preventDefault(); tryLoad(input, true); }} noValidate
             className="flex w-full max-w-[384px] flex-1 flex-col justify-center">
-            <h1 className="mb-8 text-2xl text-foreground lg:text-3xl">독서 기록</h1>
+            <h1 className="mb-8 text-2xl text-foreground lg:text-3xl">온라인학습</h1>
             <Field label="비밀번호" error={error}>
               <Input type="password" autoComplete="current-password" autoFocus value={input} invalid={!!error}
                 onChange={(e) => { setInput(e.target.value); setError(undefined); }} />
@@ -89,15 +90,24 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
       <header className="flex h-12 shrink-0 items-center border-b bg-background-sidebar">
         <span className="flex aspect-square h-full items-center justify-center"><LogoMark className="h-[22px] w-[22px]" /></span>
         <nav aria-label="경로" className="flex min-w-0 flex-1 items-center text-sm">
-          <span className="text-foreground">M-Pick</span>
+          <span className="hidden text-foreground md:inline">M-Pick</span>
+          <span className="hidden md:inline"><Divider /></span>
+          <span className="hidden text-foreground sm:inline">온라인학습</span>
           <Divider />
-          {NAV.map((n, i) => (
-            <span key={n.href} className="flex items-center">
-              {i > 0 && <span className="px-1.5 text-border-stronger" aria-hidden>|</span>}
-              <Link href={n.href} className={n.label === page ? "text-foreground" : "text-foreground-lighter hover:text-foreground"}
-                aria-current={n.label === page ? "page" : undefined}>{n.label}</Link>
-            </span>
-          ))}
+          <span className="flex items-center gap-1">
+            {NAV.map((n) => {
+              const on = n.label === page;
+              return (
+                <Link key={n.href} href={n.href} aria-label={n.label} aria-current={on ? "page" : undefined} title={n.label}
+                  className={`flex h-[30px] items-center rounded-md px-2 transition ${on ? "bg-surface-300" : "opacity-45 hover:opacity-100"}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`${BASE}/brand/${n.logo}.png`} alt={n.label} className={`${n.h} w-auto dark:hidden`} />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`${BASE}/brand/${n.logo}_dark.png`} alt="" aria-hidden className={`${n.h} hidden w-auto dark:block`} />
+                </Link>
+              );
+            })}
+          </span>
         </nav>
         <div className="flex items-center gap-1 pr-3">
           <StudentMenu bookr={data} pw={pw ?? ""} />

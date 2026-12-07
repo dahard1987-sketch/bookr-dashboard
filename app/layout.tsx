@@ -5,7 +5,7 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 export const metadata: Metadata = {
-  title: "M-Pick 독서 기록",
+  title: "M-Pick 온라인학습",
   robots: { index: false, follow: false },
   icons: {
     icon: [
