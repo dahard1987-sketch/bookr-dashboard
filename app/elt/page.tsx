@@ -32,7 +32,7 @@ function EltLoader({ bookr, pw }: { bookr: BData; pw: string }) {
 
 function Elt({ data, bookr }: { data: EData; bookr: BData }) {
   const [view, setView] = useStored<"students" | "campus">("elt.view", "students");
-  const [campus, setCampus] = useStored("elt.campus", "");
+  const [campus, setCampus] = useStored("campus", "");
   const [storedClass, setKlass] = useStored("elt.class", "");
   const [hideUnsorted, setHideUnsorted] = useStored("elt.hideUnsorted", true);
   const [storedPeriod, setPeriod] = useStored<Period>("elt.period", "term");

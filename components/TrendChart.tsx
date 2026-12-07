@@ -144,7 +144,7 @@ function Weekdays({ dates, span, unit }: { dates: string[]; span: [string, strin
   return (
     <div className="mt-5 border-t pt-4">
       <div className="mb-2 flex items-center text-xs text-foreground-light">
-        <span>요일별 하루 평균</span>
+        <span>요일별 평균</span>
       </div>
       <div className="grid grid-cols-7 gap-2">
         {rows.map((r, i) => (

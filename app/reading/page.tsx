@@ -35,7 +35,7 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
   const [noReread, setNoReread] = useStored("bookr.noReread", true);
   // 체크하면 같은 책을 다시 완료한 기록은 빼고 셈 (처음 완료한 기록만)
   const allReads = useMemo(() => (noReread ? dropRereads(data.reads) : data.reads), [data, noReread]);
-  const [campus, setCampus] = useStored("bookr.campus", "");
+  const [campus, setCampus] = useStored("campus", "");
   const [storedClass, setKlass] = useStored("bookr.class2", "");
   const [storedPeriod, setPeriod] = useStored<Period>("bookr.period", "term");
   const period: Period = PERIODS.some((p) => p.value === storedPeriod) ? storedPeriod : "term";
