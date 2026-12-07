@@ -12,8 +12,8 @@ import { BData, loadBookr } from "@/lib/bookr";
 const KEY = "bookr.pw";
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const NAV = [
-  { href: "/reading", label: "독서 기록", logo: "bookr", h: "h-[20px]" },
-  { href: "/elt", label: "ELT Skills", logo: "elt", h: "h-[17px]" },
+  { href: "/reading", label: "독서 기록", logo: "bookr", h: "h-[17px]" },
+  { href: "/elt", label: "ELT Skills", logo: "elt", h: "h-[14px]" },
 ];
 // 화면을 옮겨 다녀도 데이터를 다시 받지 않게 보관
 let cache: { pw: string; data: BData } | null = null;
@@ -99,7 +99,7 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
               const on = n.label === page;
               return (
                 <Link key={n.href} href={n.href} aria-label={n.label} aria-current={on ? "page" : undefined} title={n.label}
-                  className={`flex h-[30px] items-center rounded-md px-2 transition ${on ? "bg-surface-300" : "opacity-45 hover:opacity-100"}`}>
+                  className={`flex h-[30px] items-end rounded-md px-2 pb-[7px] transition ${on ? "bg-surface-300" : "hover:bg-surface-200"}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={`${BASE}/brand/${n.logo}.png`} alt={n.label} className={`${n.h} w-auto dark:hidden`} />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
