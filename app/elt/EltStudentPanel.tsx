@@ -2,7 +2,7 @@
 import clsx from "clsx";
 import { ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
-import { BarChart } from "@/components/BarChart";
+import { TrendChart } from "@/components/TrendChart";
 import { PeriodPicker, PeriodState, periodLabel } from "@/components/PeriodPicker";
 import { SidePanel } from "@/components/ui";
 import { Score, pct } from "@/components/eltBits";
@@ -70,8 +70,8 @@ export function EltStudentPanel({ student, name, acts, initial, months: monthLis
       </section>
 
       <section className="mt-6">
-        <h3 className="mb-3 text-sm text-foreground">월별 활동</h3>
-        <BarChart data={monthly} height={110} />
+        <h3 className="mb-3 text-sm text-foreground">활동 수</h3>
+        <TrendChart dates={acts.map((a) => a.date)} range={range} storageKey="elt.panelTrend" unit="개" height={140} />
       </section>
 
       <section className="mt-4">

@@ -4,11 +4,11 @@ import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Card, CardHeader, EmptyState, Input, PageContainer, Select, Table, Tabs } from "@/components/ui";
-import { BarChart } from "@/components/BarChart";
+import { TrendChart } from "@/components/TrendChart";
 import { PeriodPicker, PeriodState, periodLabel } from "@/components/PeriodPicker";
 import { headerWheelX, useStored } from "@/lib/hooks";
 import { BData, Period, PERIODS, addDays, listMonths, listTerms, mdLabel, parseYmd, periodRange, shortDate, todayKst, inRange } from "@/lib/bookr";
-import { EAct, EData, ESummary, SKILLS, SkillKey, accuracy, classLabel, isUnsorted, loadElt, skillOf, summarizeElt } from "@/lib/elt";
+import { EAct, EData, ESummary, SKILLS, SkillKey, accuracy, classLabel, isUnsorted, loadElt, onEltChange, skillOf, summarizeElt } from "@/lib/elt";
 import { EltStudentPanel } from "./EltStudentPanel";
 import { Idle, Score, pct } from "@/components/eltBits";
 
@@ -23,6 +23,7 @@ function EltLoader({ bookr, pw }: { bookr: BData; pw: string }) {
   const [error, setError] = useState<string>();
   useEffect(() => {
     loadElt(pw).then((d) => (d ? setData(d) : setError("데이터를 불러오지 못했습니다"))).catch((e) => setError(String(e.message ?? e)));
+    return onEltChange(() => loadElt(pw).then((d) => d && setData({ ...d })));
   }, [pw]);
   if (error) return <PageContainer className="py-10"><EmptyState title="ELT Skills 기록을 불러오지 못했습니다" description={error} /></PageContainer>;
   if (!data) return <PageContainer className="py-10 text-sm text-foreground-lighter">불러오는 중</PageContainer>;
@@ -202,21 +203,6 @@ function CampusStats({ rows, acts, range, rangeLabel, multiCampus, onClass }: {
   const inR = acts.filter((a) => inRange(a.date, range));
   const total = inR.length;
   const active = rows.filter((r) => r.count > 0).length;
-  const chart = useMemo(() => {
-    if (!inR.length) return [];
-    const span = range ?? [inR.reduce((f, a) => (a.date < f ? a.date : f), todayKst()), todayKst()] as [string, string];
-    const n = Math.round((+parseYmd(span[1]) - +parseYmd(span[0])) / 864e5) + 1;
-    const m = new Map<string, number>();
-    if (n <= 62) {
-      for (const a of inR) m.set(a.date, (m.get(a.date) ?? 0) + 1);
-      const out = [];
-      for (let d = span[0]; d <= span[1] && d <= todayKst(); d = addDays(d, 1)) out.push({ key: d, label: shortDate(d), tip: mdLabel(d), n: m.get(d) ?? 0 });
-      return out;
-    }
-    for (const a of inR) m.set(a.date.slice(0, 7), (m.get(a.date.slice(0, 7)) ?? 0) + 1);
-    return [...m.entries()].sort().map(([k, v]) => ({ key: k, label: `${+k.slice(5)}월`, tip: `${k.slice(0, 4)}년 ${+k.slice(5)}월`, n: v }));
-  }, [inR.length, range?.[0], range?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const byClass = useMemo(() => {
     const m = new Map<string, ESummary[]>();
     for (const r of rows) { const k = `${r.student.campus}|${r.student.class_name ?? ""}`; (m.get(k) ?? m.set(k, []).get(k)!).push(r); }
@@ -240,8 +226,8 @@ function CampusStats({ rows, acts, range, rangeLabel, multiCampus, onClass }: {
         <Kpi label="점수" value={pct(accuracy(inR))} sub={SKILLS.slice(0, 4).map((s) => `${s.label} ${pct(accuracy(inR.filter((a) => skillOf(a.skill) === s.key)))}`).join(", ")} />
       </div>
       <Card>
-        <CardHeader title={chart.length && chart[0].key.length === 7 ? "월별 활동 수" : "날짜별 활동 수"} description={rangeLabel} />
-        <div className="px-5 pb-4 pt-5"><BarChart data={chart} /></div>
+        <CardHeader title="활동 수" description={rangeLabel} />
+        <div className="px-5 pb-4 pt-4"><TrendChart dates={acts.map((a) => a.date)} range={range} storageKey="elt.trend" unit="개" /></div>
       </Card>
       <Card>
         <CardHeader title="반별 비교" description={`${rangeLabel}, 1인 평균 순`} />

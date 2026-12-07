@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { LogoMark } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
+import { StudentMenu } from "./MatchDialog";
 import { Button, Field, Input } from "./ui";
 import { BData, loadBookr } from "@/lib/bookr";
 
@@ -12,7 +13,6 @@ const KEY = "bookr.pw";
 const NAV = [
   { href: "/reading", label: "독서 기록" },
   { href: "/elt", label: "ELT Skills" },
-  { href: "/match", label: "학생 매칭" },
 ];
 // 화면을 옮겨 다녀도 데이터를 다시 받지 않게 보관
 let cache: { pw: string; data: BData } | null = null;
@@ -100,6 +100,7 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
           ))}
         </nav>
         <div className="flex items-center gap-1 pr-3">
+          <StudentMenu bookr={data} pw={pw ?? ""} />
           <ThemeToggle />
           <button onClick={lock} className="inline-flex h-[26px] items-center gap-1.5 rounded-md px-2 text-xs text-foreground-lighter transition-colors hover:bg-surface-300 hover:text-foreground">
             <Lock size={14} strokeWidth={1.5} />

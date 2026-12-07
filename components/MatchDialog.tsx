@@ -1,22 +1,58 @@
 "use client";
-import { Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { Shell } from "@/components/Shell";
-import { Badge, Card, CardHeader, EmptyState, Input, PageContainer, Select, Table } from "@/components/ui";
+import { Search, UserRound, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Badge, Button, Card, CardHeader, Input, Select, Table } from "@/components/ui";
 import { headerWheelX, useStored } from "@/lib/hooks";
 import { BData } from "@/lib/bookr";
-import { EData, classLabel, isUnsorted, loadElt, setClassMatch, setStudentMatch } from "@/lib/elt";
+import { EData, classLabel, confirmStudent, isUnsorted, loadElt, notifyElt, setClassMatch, setStudentMatch } from "@/lib/elt";
 
-export default function MatchPage() {
-  return <Shell page="학생 매칭">{(d, _r, pw) => <Loader bookr={d} pw={pw} />}</Shell>;
+/** 오른쪽 위 메뉴: 사람 모양과 물음표 아이콘. 지금은 학생 매칭 하나 */
+export function StudentMenu({ bookr, pw }: { bookr: BData; pw: string }) {
+  const [menu, setMenu] = useState(false);
+  const [dialog, setDialog] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setMenu(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [menu]);
+  return (
+    <div ref={ref} className="relative">
+      <button onClick={() => setMenu(!menu)} aria-label="학생 설정" aria-expanded={menu}
+        className="relative inline-flex h-[26px] w-[30px] items-center justify-center rounded-md text-foreground-lighter transition-colors hover:bg-surface-300 hover:text-foreground">
+        <UserRound size={15} strokeWidth={1.5} />
+        <span className="absolute right-[3px] top-[1px] text-[9px] font-semibold leading-none">?</span>
+      </button>
+      {menu && (
+        <div className="absolute right-0 top-8 z-40 min-w-[140px] rounded-md border bg-background-alternative py-1 shadow-overlay">
+          <button onClick={() => { setMenu(false); setDialog(true); }}
+            className="block w-full px-3 py-1.5 text-left text-sm text-foreground-light hover:bg-surface-200 hover:text-foreground">학생 매칭</button>
+        </div>
+      )}
+      {dialog && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8" onClick={() => { setDialog(false); notifyElt(); }}>
+          <div role="dialog" aria-modal="true" aria-label="학생 매칭" onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === "Escape") { setDialog(false); notifyElt(); } }}
+            className="w-full max-w-[1040px] rounded-lg border bg-background shadow-overlay">
+            <div className="flex items-center justify-between border-b px-5 py-3">
+              <h2 className="text-base text-foreground">학생 매칭</h2>
+              <button onClick={() => { setDialog(false); notifyElt(); }} aria-label="닫기" className="rounded-md p-1 text-foreground-lighter hover:bg-surface-300 hover:text-foreground"><X size={16} /></button>
+            </div>
+            <div className="p-5"><MatchLoader bookr={bookr} pw={pw} /></div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
-function Loader({ bookr, pw }: { bookr: BData; pw: string }) {
+function MatchLoader({ bookr, pw }: { bookr: BData; pw: string }) {
   const [data, setData] = useState<EData | null>(null);
   const [error, setError] = useState<string>();
   useEffect(() => { loadElt(pw).then((d) => (d ? setData(d) : setError("데이터를 불러오지 못했습니다"))).catch((e) => setError(String(e.message ?? e))); }, [pw]);
-  if (error) return <PageContainer className="py-10"><EmptyState title="불러오지 못했습니다" description={error} /></PageContainer>;
-  if (!data) return <PageContainer className="py-10 text-sm text-foreground-lighter">불러오는 중</PageContainer>;
+  if (error) return <p className="text-sm text-destructive-600">{error}</p>;
+  if (!data) return <p className="text-sm text-foreground-lighter">불러오는 중</p>;
   return <Match data={data} bookr={bookr} pw={pw} />;
 }
 
@@ -45,7 +81,7 @@ function Match({ data, bookr, pw }: { data: EData; bookr: BData; pw: string }) {
   const classRows = data.classMap.filter((m) => m.campus === cur && !isUnsorted(m.elt_class)).sort((a, b) => a.elt_class.localeCompare(b.elt_class, "ko"));
   const k = q.trim().toLowerCase();
   const studentRows = data.students
-    .filter((s) => s.campus === cur && !(hideUnsorted && isUnsorted(s.class_name)) && !(onlyMissing && s.bookr_id))
+    .filter((s) => s.campus === cur && s.match_source !== "confirmed" && !(hideUnsorted && isUnsorted(s.class_name)) && !(onlyMissing && s.bookr_id))
     .filter((s) => !k || `${s.first_name} ${s.last_name}`.toLowerCase().includes(k) || (s.bookr_id && bookrById.get(s.bookr_id)?.name.toLowerCase().includes(k)))
     .sort((a, b) => (isUnsorted(a.class_name) === isUnsorted(b.class_name) ? (a.class_name ?? "").localeCompare(b.class_name ?? "", "ko") || a.first_name.localeCompare(b.first_name) : isUnsorted(a.class_name) ? 1 : -1));
   const missing = data.students.filter((s) => s.campus === cur && !isUnsorted(s.class_name) && !s.bookr_id).length;
@@ -57,7 +93,7 @@ function Match({ data, bookr, pw }: { data: EData; bookr: BData; pw: string }) {
   };
 
   return (
-    <PageContainer className="flex flex-col gap-6 py-6">
+    <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-2">
         {campuses.length > 1 && (
           <Select value={cur} onChange={(e) => setCampus(e.target.value)} className="w-auto" aria-label="캠퍼스">
@@ -108,7 +144,7 @@ function Match({ data, bookr, pw }: { data: EData; bookr: BData; pw: string }) {
           </label>
         </div>
         <Table>
-          <thead ref={headerWheelX}><tr><th>ELT Skills 학생</th><th>반</th><th>BOOKR 학생</th><th>방식</th></tr></thead>
+          <thead ref={headerWheelX}><tr><th>ELT Skills 학생</th><th>반</th><th>BOOKR 학생</th><th>방식</th><th /></tr></thead>
           <tbody>
             {studentRows.map((s) => (
               <tr key={s.elt_id}>
@@ -125,12 +161,16 @@ function Match({ data, bookr, pw }: { data: EData; bookr: BData; pw: string }) {
                   </Select>
                 </td>
                 <td><Source s={s.match_source} /></td>
+                <td className="text-right">
+                  <Button size="tiny" disabled={!s.bookr_id || saving === `s:${s.elt_id}`}
+                    onClick={() => save(`s:${s.elt_id}`, () => confirmStudent(pw, s.elt_id))}>확정</Button>
+                </td>
               </tr>
             ))}
-            {!studentRows.length && <tr><td colSpan={4} className="py-8 text-center text-foreground-lighter">조건에 맞는 학생이 없습니다</td></tr>}
+            {!studentRows.length && <tr><td colSpan={5} className="py-8 text-center text-foreground-lighter">조건에 맞는 학생이 없습니다</td></tr>}
           </tbody>
         </Table>
       </Card>
-    </PageContainer>
+    </div>
   );
 }

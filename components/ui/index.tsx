@@ -224,7 +224,9 @@ export function EmptyState({ title, description, action }: { title: string; desc
 export function Table({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
     <div className="relative w-full overflow-x-auto">
-      <table className={clsx("w-full caption-bottom text-sm [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-surface-200 [&_tr]:border-b [&_th]:h-9 [&_th]:whitespace-nowrap [&_th]:px-4 [&_th]:text-left [&_th]:text-xs [&_th]:font-normal [&_th]:text-foreground-lighter [&_td]:px-4 [&_td]:py-2.5", className)}>
+      <table className={clsx("w-full caption-bottom text-sm [&_tbody_tr:last-child]:border-0 [&_tbody_tr]:bg-surface-100 [&_tbody_tr:hover]:bg-surface-200 [&_tr]:border-b",
+        // 가로로 밀어도 첫 칸(이름)은 고정
+        "[&_tr>*:first-child]:sticky [&_tr>*:first-child]:left-0 [&_tr>*:first-child]:z-[1] [&_tr>*:first-child]:bg-inherit [&_thead_tr]:bg-surface-100 [&_tr>*:first-child]:shadow-[1px_0_0_rgb(var(--border-muted))] [&_th]:h-9 [&_th]:whitespace-nowrap [&_th]:px-4 [&_th]:text-left [&_th]:text-xs [&_th]:font-normal [&_th]:text-foreground-lighter [&_td]:px-4 [&_td]:py-2.5", className)}>
         {children}
       </table>
     </div>

@@ -2,7 +2,7 @@
 import clsx from "clsx";
 import { LayoutGrid, List } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { BarChart } from "@/components/BarChart";
+import { TrendChart } from "@/components/TrendChart";
 import { LevelBadge, LevelBar, LevelLegend } from "@/components/levels";
 import { Badge, SidePanel, Tabs } from "@/components/ui";
 import { PeriodPicker, PeriodState, periodLabel } from "@/components/PeriodPicker";
@@ -59,8 +59,8 @@ export function StudentPanel({ student, reads, covers, initial, months: monthLis
       </div>
 
       <section className="mt-6">
-        <h3 className="mb-3 text-sm text-foreground">월별 완료</h3>
-        <BarChart data={months} height={120} />
+        <h3 className="mb-3 text-sm text-foreground">완료 권수</h3>
+        <TrendChart dates={reads.filter(isDone).map((r) => readDate(r)!)} range={range} storageKey="bookr.panelTrend" unit="권" height={140} />
       </section>
 
       {terms.length > 0 && (

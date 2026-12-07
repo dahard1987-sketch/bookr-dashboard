@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { Shell } from "@/components/Shell";
 import { Button, Card, CardHeader, EmptyState, Input, PageContainer, Select, Table, Tabs } from "@/components/ui";
 import { LevelBadge, LevelBar, LevelLegend } from "@/components/levels";
-import { BarChart } from "@/components/BarChart";
+import { TrendChart } from "@/components/TrendChart";
 import { StudentPanel } from "./StudentPanel";
 import { UpdateButton } from "./UpdateButton";
 import { PeriodPicker, PeriodState } from "@/components/PeriodPicker";
@@ -255,17 +255,7 @@ function Campus({ rows, allRows, reads, range, rangeLabel, period, showMonthly, 
     : null;
   const prevDone = prevRange ? reads.filter((r) => r.status === "completed" && inRange(readDate(r), prevRange)).length : null;
 
-  const chart = useMemo(() => {
-    if (!reads.length) return [];
-    const span = range ?? (() => {
-      const dates = reads.map(readDate).filter(Boolean) as string[];
-      return [dates.reduce((a, b) => (a < b ? a : b)), todayKst()] as [string, string];
-    })();
-    const days = Math.round((+parseYmd(span[1]) - +parseYmd(span[0])) / 864e5) + 1;
-    if (days <= 62) return dailyCounts(reads, span).map((d) => ({ key: d.date, label: shortDate(d.date), tip: mdLabel(d.date), n: d.n }));
-    return monthlyCounts(reads.filter((r) => inRange(readDate(r), span)))
-      .map((m) => ({ key: m.month, label: `${+m.month.slice(5)}월`, tip: `${m.month.slice(0, 4)}년 ${+m.month.slice(5)}월`, n: m.n }));
-  }, [reads, range?.[0], range?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  const doneDates = useMemo(() => reads.filter((r) => r.status === "completed").map(readDate).filter(Boolean) as string[], [reads]);
 
   const byClass = useMemo(() => {
     const m = new Map<string, Summary[]>();
@@ -293,10 +283,10 @@ function Campus({ rows, allRows, reads, range, rangeLabel, period, showMonthly, 
       </div>
 
       <Card>
-        <CardHeader title={chart.length > 0 && chart[0].key.length === 7 ? "월별 완료 권수" : "날짜별 완료 권수"} description={rangeLabel}
+        <CardHeader title="완료 권수" description={rangeLabel}
           action={<LevelBar levels={levelSum} className="hidden w-48 sm:flex" />} />
-        <div className="px-5 pb-4 pt-5">
-          <BarChart data={chart} />
+        <div className="px-5 pb-4 pt-4">
+          <TrendChart dates={doneDates} range={range} storageKey="bookr.trend" unit="권" />
           <LevelLegend levels={levelSum} className="mt-4" />
         </div>
       </Card>

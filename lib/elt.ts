@@ -3,7 +3,7 @@ import { inRange, parseYmd, todayKst } from "./bookr";
 
 export type EStudent = {
   elt_id: number; campus: string; last_name: string; first_name: string; class_name: string | null;
-  level: string | null; bookr_id: number | null; match_source: "auto" | "manual" | null;
+  level: string | null; bookr_id: number | null; match_source: "auto" | "manual" | "confirmed" | null;
 };
 export type EAct = {
   elt_id: number; section: string | null; book: string | null; unit: string | null; lesson: string | null;
@@ -13,6 +13,10 @@ export type EClassMap = { campus: string; elt_class: string; bookr_class: string
 export type EData = { students: EStudent[]; acts: EAct[]; classMap: EClassMap[] };
 
 let cache: { pw: string; data: EData } | null = null;
+const listeners = new Set<() => void>();
+/** 매칭을 바꾼 뒤 ELT 화면이 새 이름으로 다시 그려지게 */
+export const onEltChange = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
+export const notifyElt = () => listeners.forEach((cb) => cb());
 
 export async function loadElt(pw: string, force = false): Promise<EData | null> {
   if (cache && cache.pw === pw && !force) return cache.data;
@@ -101,6 +105,11 @@ export async function setStudentMatch(pw: string, eltId: number, bookrId: number
   const { error } = await supabase.rpc("elt_set_student_match", { p_password: pw, p_elt_id: eltId, p_bookr_id: bookrId });
   if (error) throw error;
   if (cache) cache.data.students = cache.data.students.map((s) => s.elt_id === eltId ? { ...s, bookr_id: bookrId, match_source: bookrId ? "manual" : null } : s);
+}
+export async function confirmStudent(pw: string, eltId: number) {
+  const { error } = await supabase.rpc("elt_confirm_student", { p_password: pw, p_elt_id: eltId });
+  if (error) throw error;
+  if (cache) cache.data.students = cache.data.students.map((s) => s.elt_id === eltId ? { ...s, match_source: "confirmed" } : s);
 }
 export async function setClassMatch(pw: string, campus: string, eltClass: string, bookrClass: string | null) {
   const { error } = await supabase.rpc("elt_set_class_match", { p_password: pw, p_campus: campus, p_elt_class: eltClass, p_bookr_class: bookrClass });
