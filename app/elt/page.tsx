@@ -157,7 +157,7 @@ function Elt({ data, bookr }: { data: EData; bookr: BData }) {
                   {th("count", "활동", true)}
                   {th("lessons", "레슨", true)}
                   {th("perWeek", "주당", true)}
-                  {th("score", "정답률", true)}
+                  {th("score", "점수", true)}
                   {SKILLS.slice(0, 4).map((k) => <Fragment key={k.key}>{th(k.key, k.label, true, "hidden xl:table-cell")}</Fragment>)}
                   {th("idle", "안 한 지", true)}
                   {th("all", "전체 활동", true, "hidden md:table-cell")}
@@ -237,7 +237,7 @@ function CampusStats({ rows, acts, range, rangeLabel, multiCampus, onClass }: {
         <Kpi label="활동 수" value={total.toLocaleString()} sub={rangeLabel} />
         <Kpi label="활동한 학생" value={`${active}`} unit={`/ ${rows.length}명`} sub={rows.length ? `${Math.round((active / rows.length) * 100)}%` : ""} />
         <Kpi label="1인 평균 활동" value={rows.length ? (total / rows.length).toFixed(1) : "0"} unit="개" sub={active ? `활동한 학생만 ${(total / active).toFixed(1)}개` : ""} />
-        <Kpi label="정답률" value={pct(accuracy(inR))} sub={SKILLS.slice(0, 4).map((s) => `${s.label} ${pct(accuracy(inR.filter((a) => skillOf(a.skill) === s.key)))}`).join(", ")} />
+        <Kpi label="점수" value={pct(accuracy(inR))} sub={SKILLS.slice(0, 4).map((s) => `${s.label} ${pct(accuracy(inR.filter((a) => skillOf(a.skill) === s.key)))}`).join(", ")} />
       </div>
       <Card>
         <CardHeader title={chart.length && chart[0].key.length === 7 ? "월별 활동 수" : "날짜별 활동 수"} description={rangeLabel} />
@@ -249,7 +249,7 @@ function CampusStats({ rows, acts, range, rangeLabel, multiCampus, onClass }: {
           <thead ref={headerWheelX}>
             <tr>
               <th>반</th><th className="!text-right">학생</th><th className="!text-right">활동</th><th className="!text-right">1인 평균</th>
-              <th className="!text-right">정답률</th>
+              <th className="!text-right">점수</th>
               {SKILLS.slice(0, 4).map((s) => <th key={s.key} className="hidden !text-right lg:table-cell">{s.label}</th>)}
               <th className="!text-right">2주 이상 안 함</th>
             </tr>

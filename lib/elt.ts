@@ -57,10 +57,10 @@ export function skillOf(skill: string | null): SkillKey {
   return "other";
 }
 
-/** 점수 평균: 문항 수로 가중 (맞은 수 / 문항 수) */
+/** 점수: 활동 점수(Grade %)의 평균. ELT Skills 보고서와 같은 계산 */
 export const accuracy = (acts: EAct[]) => {
-  const t = acts.reduce((a, x) => a + x.total, 0);
-  return t ? (acts.reduce((a, x) => a + x.correct, 0) / t) * 100 : null;
+  const g = acts.filter((x) => x.grade !== null);
+  return g.length ? g.reduce((a, x) => a + (x.grade as number), 0) / g.length : null;
 };
 export const lessonKey = (a: EAct) => `${a.book}|${a.unit}|${a.lesson}`;
 

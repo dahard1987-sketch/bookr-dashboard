@@ -43,12 +43,12 @@ export function EltStudentPanel({ student, name, acts, initial, months: monthLis
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-4">
         <Stat label="활동" value={sum.count} sub={`주당 ${sum.perWeek.toFixed(1)}개`} />
         <Stat label="레슨" value={sum.lessons} sub={rangeLabel} />
-        <Stat label="정답률" value={<Score v={sum.score} />} />
+        <Stat label="점수" value={<Score v={sum.score} />} />
         <Stat label="마지막 활동" value={sum.last ? mdLabel(sum.last) : "-"} sub={sum.idleDays === null ? undefined : sum.idleDays === 0 ? "오늘" : `${sum.idleDays}일 전`} />
       </div>
 
       <section className="mt-6">
-        <h3 className="mb-3 text-sm text-foreground">스킬별 정답률</h3>
+        <h3 className="mb-3 text-sm text-foreground">스킬별 점수</h3>
         <ul className="space-y-2">
           {SKILLS.map((k) => {
             const xs = inR.filter((a) => skillOf(a.skill) === k.key);
