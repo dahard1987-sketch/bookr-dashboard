@@ -1,6 +1,6 @@
 import { supabase } from "./supabase";
 
-export type BStudent = { bookr_id: number; name: string; class_name: string | null };
+export type BStudent = { bookr_id: number; name: string; class_name: string | null; campus: string };
 export type BRead = {
   bookr_id: number;
   title: string;
@@ -19,14 +19,14 @@ export async function loadBookr(password: string): Promise<BData | null> {
   if (!data) return null;
   type Raw = {
     last_run: string | null;
-    students: [number, string, string | null][];
+    students: [number, string, string | null, string | null][];
     books: [string, number | null, string][];
     reads: [number, string, number | null, number, string | null, string | null, number][];
   };
   const d = data as Raw;
   return {
     lastRun: d.last_run,
-    students: d.students.map(([bookr_id, name, class_name]) => ({ bookr_id, name, class_name })),
+    students: d.students.map(([bookr_id, name, class_name, campus]) => ({ bookr_id, name, class_name, campus: campus ?? "마포" })),
     covers: new Map(d.books.map(([t, , url]) => [t, url])),
     reads: d.reads.map(([bookr_id, title, level, done, first_open, completed_at, minutes]) => ({
       bookr_id, title, level, status: done ? "completed" : "started", first_open, completed_at, minutes,

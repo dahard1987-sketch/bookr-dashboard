@@ -16,6 +16,9 @@ import {
 } from "@/lib/bookr";
 
 const NO_CLASS = "(반 없음)";
+/** 반 구분 키: 캠퍼스마다 같은 반 이름이 있을 수 있어서 캠퍼스를 붙임 */
+const classKey = (s: { campus: string; class_name: string | null }) => `${s.campus}|${s.class_name ?? NO_CLASS}`;
+const classText = (k: string) => k.split("|")[1];
 type SortKey = "name" | "class" | "done" | "perWeek" | "perMonth" | "perBook" | "atLeast" | "doneAll" | "level" | "maxLevel" | "minutes" | "idle";
 type View = "students" | "campus";
 
@@ -42,7 +45,8 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
   const [noReread, setNoReread] = useStored("bookr.noReread", true);
   // 체크하면 같은 책을 다시 완료한 기록은 빼고 셈 (처음 완료한 기록만)
   const allReads = useMemo(() => (noReread ? dropRereads(data.reads) : data.reads), [data, noReread]);
-  const [klass, setKlass] = useStored("bookr.class", "");
+  const [campus, setCampus] = useStored("bookr.campus", "");
+  const [storedClass, setKlass] = useStored("bookr.class2", "");
   const [storedPeriod, setPeriod] = useStored<Period>("bookr.period", "term");
   const period: Period = PERIODS.some((p) => p.value === storedPeriod) ? storedPeriod : "term";
   const [from, setFrom] = useStored("bookr.from", "");
@@ -66,13 +70,19 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
   const showMonthly = period !== "7d" && period !== "month";
   const rk = `${range?.[0]}|${range?.[1]}|${threshold}`;
   const classes = useMemo(() => {
-    const s = new Set(data.students.map((x) => x.class_name ?? NO_CLASS));
-    return [...s].sort((a, b) => (a === NO_CLASS ? 1 : b === NO_CLASS ? -1 : a.localeCompare(b, "ko")));
-  }, [data]);
+    const s = new Set(data.students.filter((x) => !campus || x.campus === campus).map(classKey));
+    return [...s].sort((a, b) => {
+      const [ca, na] = a.split("|"), [cb, nb] = b.split("|");
+      return ca !== cb ? ca.localeCompare(cb, "ko") : na === NO_CLASS ? 1 : nb === NO_CLASS ? -1 : na.localeCompare(nb, "ko");
+    });
+  }, [data, campus]);
+  const campuses = useMemo(() => [...new Set(data.students.map((x) => x.campus))].sort((a, b) => a.localeCompare(b, "ko")), [data]);
+  const klass = classes.includes(storedClass) ? storedClass : "";
 
   // 전체 학생 요약 (캠퍼스 반별 비교에도 씀)
   const allRows = useMemo(() => summarize(data.students, allReads, range, threshold), [data, allReads, rk]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = useMemo(() => allRows.filter((r) => !klass || (r.student.class_name ?? NO_CLASS) === klass), [allRows, klass]);
+  const campusRows = useMemo(() => allRows.filter((r) => !campus || r.student.campus === campus), [allRows, campus]);
+  const rows = useMemo(() => campusRows.filter((r) => !klass || classKey(r.student) === klass), [campusRows, klass]);
   const ids = useMemo(() => new Set(rows.map((r) => r.student.bookr_id)), [rows]);
   const reads = useMemo(() => allReads.filter((r) => ids.has(r.bookr_id)), [allReads, ids]);
 
@@ -129,9 +139,15 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
       <div className="border-b bg-background">
         <PageContainer className="flex flex-col gap-3 pt-4">
           <div className="flex flex-wrap items-center gap-2">
+            {campuses.length > 1 && (
+              <Select value={campus} onChange={(e) => { setCampus(e.target.value); setKlass(""); }} className="w-auto" aria-label="캠퍼스">
+                <option value="">전체 캠퍼스</option>
+                {campuses.map((c) => <option key={c} value={c}>{c}</option>)}
+              </Select>
+            )}
             <Select value={klass} onChange={(e) => setKlass(e.target.value)} className="w-auto min-w-[200px]" aria-label="반">
               <option value="">전체 반</option>
-              {classes.map((c) => <option key={c} value={c}>{c}</option>)}
+              {classes.map((c) => <option key={c} value={c}>{!campus && campuses.length > 1 ? `${c.split("|")[0]} ` : ""}{classText(c)}</option>)}
             </Select>
             <Select value={threshold} onChange={(e) => setThreshold(+e.target.value)} className="w-auto" aria-label="기준 레벨">
               {Array.from({ length: 9 }, (_, i) => <option key={i} value={i + 1}>L{i + 1} 이상</option>)}
@@ -154,7 +170,7 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
           </div>
           {picker}
           <Tabs value={view} onChange={setView} className="-mb-px border-0"
-            items={[{ value: "students", label: "학생", count: rows.length }, { value: "campus", label: "캠퍼스" }]} />
+            items={[{ value: "students", label: "학생", count: rows.length }, { value: "campus", label: "전체 통계" }]} />
         </PageContainer>
       </div>
 
@@ -185,7 +201,7 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
                 {shown.map((r) => (
                   <tr key={r.student.bookr_id} onClick={() => setOpenId(r.student.bookr_id)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setOpenId(r.student.bookr_id)}>
                     <td className="whitespace-nowrap text-foreground">{r.student.name}</td>
-                    {!klass && <td className="hidden whitespace-nowrap text-foreground-light lg:table-cell">{r.student.class_name ?? "-"}</td>}
+                    {!klass && <td className="hidden whitespace-nowrap text-foreground-light lg:table-cell">{!campus && campuses.length > 1 ? `${r.student.campus} ` : ""}{r.student.class_name ?? "-"}</td>}
                     <td className="tabular text-right text-foreground">{r.done}</td>
                     <td className="tabular text-right text-foreground-light">{r.perWeek ? r.perWeek.toFixed(1) : "0"}</td>
                     {showMonthly && <td className="tabular text-right text-foreground-light">{r.perMonth ? r.perMonth.toFixed(1) : "0"}</td>}
@@ -208,7 +224,7 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
             </Table>
           </Card>
         ) : (
-          <Campus rows={rows} allRows={allRows} reads={reads} range={range} rangeLabel={rangeLabel} period={period} showMonthly={showMonthly}
+          <Campus rows={rows} allRows={campusRows} reads={reads} range={range} rangeLabel={rangeLabel} period={period} showMonthly={showMonthly}
             threshold={threshold} onClass={(c) => { setKlass(c); setView("students"); }} />
         )}
       </PageContainer>
@@ -259,7 +275,7 @@ function Campus({ rows, allRows, reads, range, rangeLabel, period, showMonthly, 
 
   const byClass = useMemo(() => {
     const m = new Map<string, Summary[]>();
-    for (const r of allRows) { const c = r.student.class_name ?? NO_CLASS; (m.get(c) ?? m.set(c, []).get(c)!).push(r); }
+    for (const r of allRows) { const c = classKey(r.student); (m.get(c) ?? m.set(c, []).get(c)!).push(r); }
     return [...m.entries()].map(([c, rs]) => {
       const done = rs.reduce((a, r) => a + r.done, 0);
       return {
@@ -304,7 +320,7 @@ function Campus({ rows, allRows, reads, range, rangeLabel, period, showMonthly, 
           <tbody>
             {byClass.map((x) => (
               <tr key={x.c} onClick={() => onClass(x.c)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && onClass(x.c)}>
-                <td className="whitespace-nowrap text-foreground">{x.c}</td>
+                <td className="whitespace-nowrap text-foreground">{classText(x.c)}</td>
                 <td className="tabular text-right text-foreground-light">{x.n}</td>
                 <td className="tabular text-right text-foreground">{x.done}</td>
                 <td className="tabular text-right text-foreground">{x.avg.toFixed(1)}</td>
