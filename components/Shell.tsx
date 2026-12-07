@@ -1,18 +1,27 @@
 "use client";
 import { Lock } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
+
 import { LogoMark } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 import { Button, Field, Input } from "./ui";
 import { BData, loadBookr } from "@/lib/bookr";
 
 const KEY = "bookr.pw";
+const NAV = [
+  { href: "/reading", label: "독서 기록" },
+  { href: "/elt", label: "ELT Skills" },
+  { href: "/match", label: "학생 매칭" },
+];
+// 화면을 옮겨 다녀도 데이터를 다시 받지 않게 보관
+let cache: { pw: string; data: BData } | null = null;
 
 /** 사이트 비밀번호 확인 후 데이터를 넘겨줌. 비밀번호는 이 기기에만 기억 */
 export function Shell({ page, children }: { page: string; children: (d: BData, reload: () => Promise<void>, pw: string) => React.ReactNode }) {
-  const [pw, setPw] = useState<string | null>(null);
-  const [data, setData] = useState<BData | null>(null);
-  const [checking, setChecking] = useState(true);
+  const [pw, setPw] = useState<string | null>(cache?.pw ?? null);
+  const [data, setData] = useState<BData | null>(cache?.data ?? null);
+  const [checking, setChecking] = useState(!cache);
   const [input, setInput] = useState("");
   const [error, setError] = useState<string>();
 
@@ -27,6 +36,7 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
       } else {
         setPw(p);
         setData(d);
+        cache = { pw: p, data: d };
         if (remember) try { localStorage.setItem(KEY, p); } catch {}
       }
     } catch {
@@ -36,6 +46,7 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
   };
 
   useEffect(() => {
+    if (cache) return;
     let saved: string | null = null;
     try { saved = localStorage.getItem(KEY); } catch {}
     if (saved) tryLoad(saved, false);
@@ -44,11 +55,12 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
 
   const lock = () => {
     try { localStorage.removeItem(KEY); } catch {}
+    cache = null;
     setPw(null);
     setData(null);
     setInput("");
   };
-  const reload = async () => { if (pw) { const d = await loadBookr(pw); if (d) setData(d); } };
+  const reload = async () => { if (pw) { const d = await loadBookr(pw); if (d) { setData(d); cache = { pw, data: d }; } } };
 
   if (!data) {
     return (
@@ -79,7 +91,13 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
         <nav aria-label="경로" className="flex min-w-0 flex-1 items-center text-sm">
           <span className="text-foreground">M-Pick</span>
           <Divider />
-          <span className="truncate text-foreground">{page}</span>
+          {NAV.map((n, i) => (
+            <span key={n.href} className="flex items-center">
+              {i > 0 && <span className="px-1.5 text-border-stronger" aria-hidden>|</span>}
+              <Link href={n.href} className={n.label === page ? "text-foreground" : "text-foreground-lighter hover:text-foreground"}
+                aria-current={n.label === page ? "page" : undefined}>{n.label}</Link>
+            </span>
+          ))}
         </nav>
         <div className="flex items-center gap-1 pr-3">
           <ThemeToggle />
