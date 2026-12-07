@@ -31,8 +31,10 @@ function bucket(dates: string[], span: [string, string], grain: Grain) {
     seen.add(k);
     const x = parseYmd(grain === "month" ? `${k}-01` : k);
     const label = grain === "month" ? `${x.getMonth() + 1}월` : `${x.getMonth() + 1}/${x.getDate()}`;
+    const e = parseYmd(addDays(k, 6));
     const tip = grain === "month" ? `${x.getFullYear()}년 ${x.getMonth() + 1}월`
-      : grain === "week" ? `${x.getMonth() + 1}/${x.getDate()}주` : `${x.getMonth() + 1}/${x.getDate()}(${DAY[x.getDay()]})`;
+      : grain === "week" ? `${x.getMonth() + 1}월 ${x.getDate()}일-${e.getMonth() + 1}월 ${e.getDate()}일`
+      : `${x.getMonth() + 1}월 ${x.getDate()}일 (${DAY[x.getDay()]})`;
     out.push({ key: k, label, tip, n: m.get(k) ?? 0 });
   }
   return out;
@@ -94,7 +96,7 @@ export function TrendChart({ dates, range, storageKey, unit = "건", height = 18
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
         {GRAINS.map((g) => <Chip key={g.value} selected={grain === g.value} onClick={() => setStored(g.value)}>{g.label}</Chip>)}
-        <span className="tabular ml-auto text-xs text-foreground-light">{h ? `${h.tip} ${h.n}${unit}` : `합계 ${total.toLocaleString()}${unit}`}</span>
+        <span className="tabular ml-auto text-xs text-foreground-light">합계 {total.toLocaleString()}{unit}</span>
       </div>
       <div ref={ref} className="relative">
         {!data.length ? (
@@ -117,6 +119,49 @@ export function TrendChart({ dates, range, storageKey, unit = "건", height = 18
             ) : null)}
           </svg>
         )}
+        {h && hover !== null && (
+          <div className="pointer-events-none absolute z-10 whitespace-nowrap rounded-md border bg-background-alternative px-2.5 py-1.5 text-xs shadow-overlay"
+            style={{ left: Math.min(Math.max(x(hover), 70), w - 70), top: Math.max(0, y(h.n) - 48), transform: "translateX(-50%)" }}>
+            <span className="text-foreground-light">{h.tip}</span> <span className="tabular font-medium text-foreground">{h.n.toLocaleString()}{unit}</span>
+          </div>
+        )}
+      </div>
+      {grain === "day" && span && <Weekdays dates={dates} span={span} unit={unit} />}
+    </div>
+  );
+}
+
+/** 일별 보기에서 요일별 합계와 평균 */
+function Weekdays({ dates, span, unit }: { dates: string[]; span: [string, string]; unit: string }) {
+  const rows = useMemo(() => {
+    const total = Array(7).fill(0), count = Array(7).fill(0);
+    for (let d = span[0]; d <= span[1]; d = addDays(d, 1)) count[parseYmd(d).getDay()]++;
+    for (const d of dates) if (d >= span[0] && d <= span[1]) total[parseYmd(d).getDay()]++;
+    return [1, 2, 3, 4, 5, 6, 0].map((i) => ({ day: DAY[i], total: total[i], avg: count[i] ? total[i] / count[i] : 0 }));
+  }, [dates, span]);
+  const max = Math.max(...rows.map((r) => r.avg));
+  const [hover, setHover] = useState<number | null>(null);
+  return (
+    <div className="mt-5 border-t pt-4">
+      <div className="mb-2 flex items-center text-xs text-foreground-light">
+        <span>요일별 하루 평균</span>
+      </div>
+      <div className="grid grid-cols-7 gap-2">
+        {rows.map((r, i) => (
+          <div key={r.day} className="relative flex flex-col items-center gap-1" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+            <span className="tabular text-xs text-foreground-light">{r.avg ? r.avg.toFixed(1) : "0"}</span>
+            <div className="flex h-16 w-full items-end justify-center">
+              <div className={`w-full max-w-[36px] rounded-t-sm ${max && r.avg === max ? "bg-brand" : "bg-brand/35"}`}
+                style={{ height: max ? `${Math.max(2, (r.avg / max) * 100)}%` : "2px" }} />
+            </div>
+            <span className={`text-xs ${max && r.avg === max ? "font-medium text-foreground" : "text-foreground-lighter"}`}>{r.day}</span>
+            {hover === i && (
+              <div className="pointer-events-none absolute -top-9 z-10 whitespace-nowrap rounded-md border bg-background-alternative px-2.5 py-1.5 text-xs shadow-overlay">
+                <span className="text-foreground-light">{r.day}요일 합계</span> <span className="tabular font-medium text-foreground">{r.total.toLocaleString()}{unit}</span>
+              </div>
+            )}
+          </div>
+        ))}
       </div>
     </div>
   );
