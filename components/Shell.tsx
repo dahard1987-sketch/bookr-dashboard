@@ -25,6 +25,8 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
   const [checking, setChecking] = useState(!cache);
   const [input, setInput] = useState("");
   const [error, setError] = useState<string>();
+  // 저장된 비밀번호로 자동 확인 중엔 로그인 화면을 그리지 않음(새로고침 깜빡임 방지)
+  const [auto, setAuto] = useState(!cache);
 
   const tryLoad = async (p: string, remember: boolean) => {
     setChecking(true);
@@ -50,8 +52,8 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
     if (cache) return;
     let saved: string | null = null;
     try { saved = localStorage.getItem(KEY); } catch {}
-    if (saved) tryLoad(saved, false);
-    else setChecking(false);
+    if (saved) tryLoad(saved, false).finally(() => setAuto(false));
+    else { setChecking(false); setAuto(false); }
   }, []);
 
   const lock = () => {
@@ -63,6 +65,7 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
   };
   const reload = async () => { if (pw) { const d = await loadBookr(pw); if (d) { setData(d); cache = { pw, data: d }; } } };
 
+  if (!data && auto) return <div className="min-h-dvh bg-background" />;
   if (!data) {
     return (
       <div className="flex min-h-dvh flex-col bg-background">
@@ -90,16 +93,12 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
       <header className="flex h-12 shrink-0 items-center border-b bg-background-sidebar">
         <span className="flex aspect-square h-full items-center justify-center"><LogoMark className="h-[22px] w-[22px]" /></span>
         <nav aria-label="경로" className="flex min-w-0 flex-1 items-center text-sm">
-          <span className="hidden text-foreground md:inline">M-Pick</span>
-          <span className="hidden md:inline"><Divider /></span>
-          <span className="hidden text-foreground sm:inline">온라인학습</span>
-          <Divider />
           <span className="flex items-center gap-1">
             {NAV.map((n) => {
               const on = n.label === page;
               return (
                 <Link key={n.href} href={n.href} aria-label={n.label} aria-current={on ? "page" : undefined} title={n.label}
-                  className={`flex h-[30px] items-end rounded-md px-2 pb-[7px] transition ${on ? "bg-surface-300" : "hover:bg-surface-200"}`}>
+                  className={`relative flex h-12 items-end px-2.5 pb-[15px] after:absolute after:inset-x-2.5 after:bottom-0 after:h-[2px] after:rounded-full ${on ? "after:bg-foreground" : "after:bg-transparent hover:after:bg-border-stronger"}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={`${BASE}/brand/${n.logo}.png`} alt={n.label} className={`${n.h} w-auto dark:hidden`} />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
