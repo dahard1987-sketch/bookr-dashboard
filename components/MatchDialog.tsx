@@ -1,35 +1,21 @@
 "use client";
 import { Search, UserRound, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, CardHeader, Input, Select, Table } from "@/components/ui";
 import { headerWheelX, useStored } from "@/lib/hooks";
 import { BData } from "@/lib/bookr";
-import { EData, classLabel, confirmStudent, isUnsorted, loadElt, notifyElt, setClassMatch, setStudentMatch } from "@/lib/elt";
+import { EData, classLabel, confirmClass, confirmStudent, isUnsorted, loadElt, notifyElt, setClassMatch, setStudentMatch } from "@/lib/elt";
 
-/** 오른쪽 위 메뉴: 사람 모양과 물음표 아이콘. 지금은 학생 매칭 하나 */
+/** 오른쪽 위 사람 모양과 물음표 아이콘: 누르면 학생 매칭 팝업 */
 export function StudentMenu({ bookr, pw }: { bookr: BData; pw: string }) {
-  const [menu, setMenu] = useState(false);
   const [dialog, setDialog] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setMenu(false); };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [menu]);
   return (
-    <div ref={ref} className="relative">
-      <button onClick={() => setMenu(!menu)} aria-label="학생 설정" aria-expanded={menu}
+    <div className="relative">
+      <button onClick={() => setDialog(true)} aria-label="학생 매칭" title="학생 매칭"
         className="relative inline-flex h-[26px] w-[30px] items-center justify-center rounded-md text-foreground-lighter transition-colors hover:bg-surface-300 hover:text-foreground">
         <UserRound size={15} strokeWidth={1.5} />
         <span className="absolute right-[3px] top-[1px] text-[9px] font-semibold leading-none">?</span>
       </button>
-      {menu && (
-        <div className="absolute right-0 top-8 z-40 min-w-[140px] rounded-md border bg-background-alternative py-1 shadow-overlay">
-          <button onClick={() => { setMenu(false); setDialog(true); }}
-            className="block w-full px-3 py-1.5 text-left text-sm text-foreground-light hover:bg-surface-200 hover:text-foreground">학생 매칭</button>
-        </div>
-      )}
       {dialog && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8" onClick={() => { setDialog(false); notifyElt(); }}>
           <div role="dialog" aria-modal="true" aria-label="학생 매칭" onClick={(e) => e.stopPropagation()}
@@ -78,7 +64,7 @@ function Match({ data, bookr, pw }: { data: EData; bookr: BData; pw: string }) {
   const bookrById = useMemo(() => new Map(bookr.students.map((b) => [b.bookr_id, b])), [bookr]);
   const taken = useMemo(() => new Map(data.students.filter((s) => s.bookr_id).map((s) => [s.bookr_id!, s.elt_id])), [data, saving]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const classRows = data.classMap.filter((m) => m.campus === cur && !isUnsorted(m.elt_class)).sort((a, b) => a.elt_class.localeCompare(b.elt_class, "ko"));
+  const classRows = data.classMap.filter((m) => m.campus === cur && !isUnsorted(m.elt_class) && m.match_source !== "confirmed").sort((a, b) => a.elt_class.localeCompare(b.elt_class, "ko"));
   const k = q.trim().toLowerCase();
   const studentRows = data.students
     .filter((s) => s.campus === cur && s.match_source !== "confirmed" && !(hideUnsorted && isUnsorted(s.class_name)) && !(onlyMissing && s.bookr_id))
@@ -107,7 +93,7 @@ function Match({ data, bookr, pw }: { data: EData; bookr: BData; pw: string }) {
       <Card>
         <CardHeader title="반 짝짓기" />
         <Table>
-          <thead ref={headerWheelX}><tr><th>ELT Skills 반</th><th>BOOKR 반</th><th>방식</th></tr></thead>
+          <thead ref={headerWheelX}><tr><th>ELT Skills 반</th><th>BOOKR 반</th><th>방식</th><th /></tr></thead>
           <tbody>
             {classRows.map((m) => (
               <tr key={m.elt_class}>
@@ -120,9 +106,13 @@ function Match({ data, bookr, pw }: { data: EData; bookr: BData; pw: string }) {
                   </Select>
                 </td>
                 <td><Source s={m.match_source} /></td>
+                <td className="text-right">
+                  <Button size="tiny" disabled={!m.bookr_class || saving === `c:${m.elt_class}`}
+                    onClick={() => save(`c:${m.elt_class}`, () => confirmClass(pw, cur, m.elt_class))}>확정</Button>
+                </td>
               </tr>
             ))}
-            {!classRows.length && <tr><td colSpan={3} className="py-8 text-center text-foreground-lighter">반이 없습니다</td></tr>}
+            {!classRows.length && <tr><td colSpan={4} className="py-8 text-center text-foreground-lighter">확정할 반이 없습니다</td></tr>}
           </tbody>
         </Table>
       </Card>

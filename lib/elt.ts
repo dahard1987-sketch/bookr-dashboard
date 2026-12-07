@@ -111,6 +111,11 @@ export async function confirmStudent(pw: string, eltId: number) {
   if (error) throw error;
   if (cache) cache.data.students = cache.data.students.map((s) => s.elt_id === eltId ? { ...s, match_source: "confirmed" } : s);
 }
+export async function confirmClass(pw: string, campus: string, eltClass: string) {
+  const { error } = await supabase.rpc("elt_confirm_class", { p_password: pw, p_campus: campus, p_elt_class: eltClass });
+  if (error) throw error;
+  if (cache) cache.data.classMap = cache.data.classMap.map((m) => m.campus === campus && m.elt_class === eltClass ? { ...m, match_source: "confirmed" } : m);
+}
 export async function setClassMatch(pw: string, campus: string, eltClass: string, bookrClass: string | null) {
   const { error } = await supabase.rpc("elt_set_class_match", { p_password: pw, p_campus: campus, p_elt_class: eltClass, p_bookr_class: bookrClass });
   if (error) throw error;
