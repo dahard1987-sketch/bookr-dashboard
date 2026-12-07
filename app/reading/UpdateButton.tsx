@@ -54,7 +54,7 @@ export function UpdateButton({ pw, lastRun, onDone }: { pw: string; lastRun: str
 
   const note = active
     ? (st?.status === "pending" ? `요청됨 ${hm(st.requested_at!)}, 곧 시작` : "업데이트 중")
-    : cooling ? `${hm(nextAllowed!)} 이후 업데이트 가능`
+    : cooling ? `${hm(nextAllowed!)}부터 가능`
     : failed ? `업데이트 실패 ${hm(st!.finished_at!)}` : null;
 
   return (

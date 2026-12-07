@@ -22,6 +22,20 @@ const classText = (k: string) => k.split("|")[1];
 type SortKey = "name" | "class" | "done" | "perWeek" | "perMonth" | "perBook" | "atLeast" | "doneAll" | "level" | "maxLevel" | "minutes" | "idle";
 type View = "students" | "campus";
 
+/** 표 제목 줄 위에서 휠을 굴리면 표가 가로로 스크롤 (본문에서는 평소처럼 세로 스크롤) */
+function headerWheelX(el: HTMLTableSectionElement | null) {
+  if (!el || el.dataset.wheelX) return;
+  el.dataset.wheelX = "1";
+  el.addEventListener("wheel", (e) => {
+    const box = el.closest(".overflow-x-auto") as HTMLElement | null;
+    if (!box || box.scrollWidth <= box.clientWidth) return;
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (!d) return;
+    e.preventDefault();
+    box.scrollLeft += d;
+  }, { passive: false });
+}
+
 /** 조회 조건은 이 브라우저에만 기억 */
 function useStored<T>(key: string, init: T) {
   // 데이터를 받은 뒤에만 그려지는 화면이라 처음부터 바로 읽어도 됨
@@ -163,12 +177,15 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
                 <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="학생 이름" className="w-44 pl-8" aria-label="학생 검색" />
               </div>
             )}
+          </div>
+          {/* 수집 시각과 업데이트 버튼은 기간 줄 오른쪽에: 위 줄이 넘쳐서 줄이 바뀌거나 들썩이지 않게 */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+            {picker}
             <div className="ml-auto flex items-center gap-2">
               {data.lastRun && <span className="tabular hidden text-xs text-foreground-lighter sm:inline">수집 {kstDateTime(data.lastRun)}</span>}
               <UpdateButton pw={pw} lastRun={data.lastRun} onDone={reload} />
             </div>
           </div>
-          {picker}
           <Tabs value={view} onChange={setView} className="-mb-px border-0"
             items={[{ value: "students", label: "학생", count: rows.length }, { value: "campus", label: "전체 통계" }]} />
         </PageContainer>
@@ -180,7 +197,7 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
         ) : view === "students" ? (
           <Card>
             <Table className="[&_tbody_tr]:cursor-pointer">
-              <thead>
+              <thead ref={headerWheelX}>
                 <tr>
                   {th("name", "학생")}
                   {!klass && th("class", "반", false, "hidden lg:table-cell")}
@@ -200,8 +217,9 @@ function Reading({ data, reload, pw }: { data: BData; reload: () => Promise<void
               <tbody>
                 {shown.map((r) => (
                   <tr key={r.student.bookr_id} onClick={() => setOpenId(r.student.bookr_id)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setOpenId(r.student.bookr_id)}>
-                    <td className="whitespace-nowrap text-foreground">{r.student.name}</td>
-                    {!klass && <td className="hidden whitespace-nowrap text-foreground-light lg:table-cell">{!campus && campuses.length > 1 ? `${r.student.campus} ` : ""}{r.student.class_name ?? "-"}</td>}
+                    <td className="max-w-[200px] truncate whitespace-nowrap text-foreground" title={r.student.name}>{r.student.name}</td>
+                    {!klass && <td className="hidden max-w-[240px] truncate whitespace-nowrap text-foreground-light lg:table-cell"
+                      title={r.student.class_name ?? undefined}>{!campus && campuses.length > 1 ? `${r.student.campus} ` : ""}{r.student.class_name ?? "-"}</td>}
                     <td className="tabular text-right text-foreground">{r.done}</td>
                     <td className="tabular text-right text-foreground-light">{r.perWeek ? r.perWeek.toFixed(1) : "0"}</td>
                     {showMonthly && <td className="tabular text-right text-foreground-light">{r.perMonth ? r.perMonth.toFixed(1) : "0"}</td>}
@@ -310,7 +328,7 @@ function Campus({ rows, allRows, reads, range, rangeLabel, period, showMonthly, 
       <Card>
         <CardHeader title="반별 비교" description={`${rangeLabel}, 1인 평균 순`} />
         <Table className="[&_tbody_tr]:cursor-pointer">
-          <thead>
+          <thead ref={headerWheelX}>
             <tr>
               <th>반</th><th className="!text-right">학생</th><th className="!text-right">완료</th><th className="!text-right">1인 평균</th>
               <th className="!text-right">{`L${threshold} 이상`}</th><th className="!text-right">읽은 학생</th><th className="!text-right">2주 이상 안 읽음</th>
