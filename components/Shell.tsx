@@ -1,71 +1,42 @@
 "use client";
-import { Lock } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { LogoMark } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 import { StudentMenu } from "./MatchDialog";
-import { Button, Field, Input } from "./ui";
 import { BData, loadBookr } from "@/lib/bookr";
 
-const KEY = "bookr.pw";
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const NAV = [
   { href: "/reading", label: "독서 기록", logo: "bookr", h: "h-[17px]" },
   { href: "/elt", label: "ELT Skills", logo: "elt", h: "h-[14px]" },
 ];
+const BIG = "flex h-[42px] w-full items-center justify-center rounded-md bg-brand px-4 text-base text-white hover:opacity-90";
 // 화면을 옮겨 다녀도 데이터를 다시 받지 않게 보관
-let cache: { pw: string; data: BData } | null = null;
+let cache: BData | null = null;
 
-/** 사이트 비밀번호 확인 후 데이터를 넘겨줌. 비밀번호는 이 기기에만 기억 */
+/** 포털(같은 주소)에 원장이나 강사로 로그인해 있으면 바로 데이터를 넘겨줌. 확인은 서버가 한다. pw 자리는 비워 보낸다 */
 export function Shell({ page, children }: { page: string; children: (d: BData, reload: () => Promise<void>, pw: string) => React.ReactNode }) {
-  const [pw, setPw] = useState<string | null>(cache?.pw ?? null);
-  const [data, setData] = useState<BData | null>(cache?.data ?? null);
-  const [checking, setChecking] = useState(!cache);
-  const [input, setInput] = useState("");
-  const [error, setError] = useState<string>();
-  // 저장된 비밀번호로 자동 확인 중엔 로그인 화면을 그리지 않음(새로고침 깜빡임 방지)
-  const [auto, setAuto] = useState(!cache);
+  const [data, setData] = useState<BData | null>(cache);
+  const [state, setState] = useState<"load" | "login" | "error">("load");
 
-  const tryLoad = async (p: string, remember: boolean) => {
-    setChecking(true);
-    setError(undefined);
+  const load = async () => {
+    setState("load");
     try {
-      const d = await loadBookr(p);
-      if (!d) {
-        setError("비밀번호가 맞지 않습니다");
-        try { localStorage.removeItem(KEY); } catch {}
-      } else {
-        setPw(p);
-        setData(d);
-        cache = { pw: p, data: d };
-        if (remember) try { localStorage.setItem(KEY, p); } catch {}
-      }
-    } catch {
-      setError("기록을 불러오지 못했습니다. 잠시 후 다시 시도하세요");
-    }
-    setChecking(false);
+      const d = await loadBookr("");
+      if (!d) return setState("login");
+      cache = d;
+      setData(d);
+    } catch { setState("error"); }
   };
-
   useEffect(() => {
-    if (cache) return;
-    let saved: string | null = null;
-    try { saved = localStorage.getItem(KEY); } catch {}
-    if (saved) tryLoad(saved, false).finally(() => setAuto(false));
-    else { setChecking(false); setAuto(false); }
+    try { localStorage.removeItem("bookr.pw"); } catch {} // 예전에 이 기기에 기억한 비밀번호
+    if (!cache) void load();
   }, []);
+  const reload = async () => { const d = await loadBookr(""); if (d) { setData(d); cache = d; } };
 
-  const lock = () => {
-    try { localStorage.removeItem(KEY); } catch {}
-    cache = null;
-    setPw(null);
-    setData(null);
-    setInput("");
-  };
-  const reload = async () => { if (pw) { const d = await loadBookr(pw); if (d) { setData(d); cache = { pw, data: d }; } } };
-
-  if (!data && auto) return <div className="min-h-dvh bg-background" />;
+  if (!data && state === "load") return <div className="min-h-dvh bg-background" />;
   if (!data) {
     return (
       <div className="flex min-h-dvh flex-col bg-background">
@@ -74,15 +45,13 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
           <ThemeToggle />
         </header>
         <main className="flex flex-1 flex-col items-center px-5 pb-16">
-          <form onSubmit={(e) => { e.preventDefault(); tryLoad(input, true); }} noValidate
-            className="flex w-full max-w-[384px] flex-1 flex-col justify-center">
+          <div className="flex w-full max-w-[384px] flex-1 flex-col justify-center">
             <h1 className="mb-8 text-2xl text-foreground lg:text-3xl">온라인학습</h1>
-            <Field label="비밀번호" error={error}>
-              <Input type="password" autoComplete="current-password" autoFocus value={input} invalid={!!error}
-                onChange={(e) => { setInput(e.target.value); setError(undefined); }} />
-            </Field>
-            <Button type="submit" variant="primary" size="large" block loading={checking} disabled={!input} className="mt-6">들어가기</Button>
-          </form>
+            {state === "error" && <p role="alert" className="mb-4 text-sm text-destructive">기록을 불러오지 못했습니다</p>}
+            {state === "error"
+              ? <button onClick={() => void load()} className={BIG}>다시 시도</button>
+              : <a href="/academy-dashboard/" className={BIG}>M-Pick 로그인</a>}
+          </div>
         </main>
       </div>
     );
@@ -109,15 +78,11 @@ export function Shell({ page, children }: { page: string; children: (d: BData, r
           </span>
         </nav>
         <div className="flex items-center gap-1 pr-3">
-          <StudentMenu bookr={data} pw={pw ?? ""} />
+          <StudentMenu bookr={data} pw="" />
           <ThemeToggle />
-          <button onClick={lock} className="inline-flex h-[26px] items-center gap-1.5 rounded-md px-2 text-xs text-foreground-lighter transition-colors hover:bg-surface-300 hover:text-foreground">
-            <Lock size={14} strokeWidth={1.5} />
-            <span className="hidden sm:inline">잠그기</span>
-          </button>
         </div>
       </header>
-      <main className="min-w-0 flex-1 overflow-y-auto">{children(data, reload, pw ?? "")}</main>
+      <main className="min-w-0 flex-1 overflow-y-auto">{children(data, reload, "")}</main>
     </div>
   );
 }
